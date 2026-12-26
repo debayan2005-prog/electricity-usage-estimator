@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f5f7fb" />
+    <meta name="description" content="Estimate your home's electrical load and monthly electricity bill in India." />
+    <title>Wattwise — Home energy estimator</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/styles.css" />
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar" aria-label="Main navigation">
+        <a class="brand" href="#dashboard" data-view="dashboard" aria-label="Wattwise dashboard">
+          <span class="brand-mark" aria-hidden="true">W</span>
+          <span class="brand-copy"><strong>Wattwise</strong><small>HOME ENERGY</small></span>
+        </a>
+
+        <div class="nav-label">WORKSPACE</div>
+        <nav class="primary-nav">
+          <button class="nav-item active" data-view="dashboard"><span class="nav-icon">⌂</span>Dashboard</button>
+          <button class="nav-item" data-view="load"><span class="nav-icon">ϟ</span>Load calculator</button>
+          <button class="nav-item" data-view="bill"><span class="nav-icon">₹</span>Bill estimator</button>
+        </nav>
+
+        <div class="sidebar-bottom">
+          <div class="sidebar-note">
+            <span class="note-icon">✦</span>
+            <div><strong>Plan with confidence</strong><p>Use appliance ratings for a closer estimate.</p></div>
+          </div>
+          <div class="sidebar-footer"><span class="live-dot"></span> India household tools</div>
+        </div>
+      </aside>
+
+      <main class="main-area">
+        <header class="topbar">
+          <div class="mobile-brand"><span class="brand-mark">W</span><strong>Wattwise</strong></div>
+          <div class="breadcrumb"><span>Workspace</span><span class="crumb-sep">/</span><strong id="breadcrumb-current">Dashboard</strong></div>
+          <div class="topbar-right"><span class="country-pill"><span>🇮🇳</span> India</span><span class="avatar">DE</span></div>
+        </header>
+
+        <section id="dashboard-view" class="view dashboard-view">
+          <div class="welcome-row">
+            <div><div class="eyebrow"><span class="eyebrow-line"></span>HOME ENERGY, MADE CLEAR</div><h1>Good energy starts<br />with a clear plan.</h1><p class="welcome-copy">Understand your home's electrical load and get a practical estimate before your next connection or bill.</p></div>
+            <div class="hero-art" aria-hidden="true"><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="hero-bolt">ϟ</div><span class="art-tag tag-top">LOAD <b>kW</b></span><span class="art-tag tag-bottom">ENERGY <b>kWh</b></span></div>
+          </div>
+
+          <div class="section-heading"><div><div class="eyebrow muted">CHOOSE A TOOL</div><h2>What would you like to do?</h2></div><span class="small-hint">Select a calculator to get started <span>↗</span></span></div>
+
+          <div class="tool-grid">
+            <button class="tool-card load-card" data-view="load">
+              <span class="card-kicker"><span class="kicker-dot blue"></span>NEW CONNECTION</span>
+              <span class="tool-icon load-icon">ϟ</span>
+              <span class="tool-title">Calculate your<br />required load</span>
+              <span class="tool-description">See connected load, likely peak demand, and a suggested connection size in kW and kVA.</span>
+              <span class="card-bottom"><span class="card-link">Open load calculator</span><span class="arrow-circle">↗</span></span>
+              <span class="card-decoration">kW</span>
+            </button>
+
+            <button class="tool-card bill-card" data-view="bill">
+              <span class="card-kicker"><span class="kicker-dot green"></span>MONTHLY PLANNING</span>
+              <span class="tool-icon bill-icon">₹</span>
+              <span class="tool-title">Estimate your<br />monthly bill</span>
+              <span class="tool-description">Add your appliances, select your distribution company, and estimate energy use and cost.</span>
+              <span class="card-bottom"><span class="card-link">Open bill estimator</span><span class="arrow-circle">↗</span></span>
+              <span class="card-decoration rupee">₹</span>
+            </button>
+          </div>
+
+          <div class="dashboard-bottom">
+            <div class="tip-card"><span class="tip-icon">i</span><div><strong>For a better estimate</strong><p>Check each appliance's nameplate or product label for its rated wattage. Typical wattages are provided as a starting point.</p></div></div>
+            <span class="build-label">A simple way to understand your power needs</span>
+          </div>
+        </section>
+
+        <section id="tool-view" class="view tool-view hidden">
+          <div class="tool-page-heading">
+            <button class="back-button" data-view="dashboard" aria-label="Back to dashboard">← <span>Dashboard</span></button>
+            <div class="tool-title-row"><div><div class="eyebrow muted" id="tool-kicker">CALCULATOR</div><h1 id="tool-heading">Load calculator</h1><p id="tool-subheading" class="tool-subheading"></p></div><span class="page-icon" id="page-icon">ϟ</span></div>
+          </div>
+
+          <div id="connection-card" class="panel connection-panel hidden">
+            <div class="panel-heading"><div><span class="panel-step">01</span><h2>Your connection</h2></div><span class="panel-caption">Used to estimate the fixed charge</span></div>
+            <div class="form-grid connection-grid">
+              <label>State or Union Territory<select id="state-select"></select></label>
+              <label>Distribution company<select id="company-select"></select></label>
+              <label>Home area<select id="area-select"><option>Urban</option><option>Rural</option></select></label>
+              <label>Connection phase<select id="phase-select"><option>Single phase</option><option>Three phase</option></select></label>
+            </div>
+          </div>
+
+          <div class="panel appliance-panel">
+            <div class="panel-heading"><div><span class="panel-step">02</span><h2>Your appliances</h2></div><button id="add-appliance" class="add-button"><span>＋</span> Add appliance</button></div>
+            <p class="panel-help">Choose the appliance and type. Wattage is pre-filled with a typical value; edit it to match your appliance label.</p>
+            <div class="appliance-table-wrap">
+              <div class="appliance-table-head"><span>APPLIANCE</span><span>TYPE</span><span>RATED POWER</span><span>QTY</span><span>HOURS / DAY</span><span>PEAK LOAD</span><span></span></div>
+              <div id="appliance-list" class="appliance-list"></div>
+            </div>
+            <button id="add-appliance-mobile" class="add-button add-mobile"><span>＋</span> Add appliance</button>
+          </div>
+
+          <div id="load-result" class="results-grid load-results">
+            <article class="result-card"><span class="result-label">CONNECTED LOAD</span><strong id="connected-load">0.00 <small>kW</small></strong><span class="result-help">All selected appliances</span><span class="result-accent accent-blue"></span></article>
+            <article class="result-card"><span class="result-label">ESTIMATED PEAK</span><strong id="peak-load">0.00 <small>kW</small></strong><span class="result-help">Appliances marked for peak use</span><span class="result-accent accent-purple"></span></article>
+            <article class="result-card featured-result"><span class="result-label">SUGGESTED CONNECTION</span><strong id="suggested-load">0.0 <small>kW</small></strong><span class="result-help">Includes a 20% planning margin</span><span class="result-accent accent-green"></span></article>
+            <article class="result-card"><span class="result-label">APPROX. APPARENT LOAD</span><strong id="suggested-kva">0.00 <small>kVA</small></strong><span class="result-help">Assumes power factor 0.9</span><span class="result-accent accent-amber"></span></article>
+          </div>
+
+          <div id="rate-card" class="panel rate-panel hidden">
+            <div class="panel-heading"><div><span class="panel-step">03</span><h2>Electricity rate</h2></div><span class="panel-caption">Use the rate shown on your bill</span></div>
+            <div class="form-grid rate-grid">
+              <label>Rate shown as<select id="rate-basis"><option value="unit">₹ per unit</option><option value="kwh">₹ per kWh</option></select></label>
+              <label>Rate amount<input id="rate-value" type="number" min="0" step="0.01" value="0" placeholder="e.g. 6.50" /></label>
+              <label>Billing days<input id="billing-days" type="number" min="1" max="31" value="30" /></label>
+            </div>
+            <p class="panel-help rate-note">1 electricity unit equals 1 kWh. The selected wording changes the label; both use the same calculation.</p>
+          </div>
+
+          <div class="action-row"><span class="estimate-note"><span class="live-dot"></span> Estimate updates from the details you enter</span><button id="calculate-button" class="primary-button">Calculate load <span>→</span></button></div>
+
+          <div id="bill-summary" class="panel bill-summary hidden">
+            <div class="panel-heading"><div><span class="panel-step">04</span><h2>Monthly estimate</h2></div><span class="panel-caption" id="tariff-rule"></span></div>
+            <div class="bill-total-row"><div><span class="result-label">ESTIMATED MONTHLY BILL</span><strong id="estimated-bill">₹0.00</strong><span class="result-help">Energy charge plus estimated fixed charge</span></div><div class="bill-breakdown"><div><span>Monthly energy</span><strong id="monthly-energy">0.00 kWh</strong></div><div><span>Energy charge</span><strong id="energy-charge">₹0.00</strong></div><div><span>Estimated fixed charge</span><strong id="fixed-charge">₹0.00</strong></div></div></div>
+          </div>
+
+          <div id="status-message" class="status-message hidden" role="status"></div>
+          <p id="disclaimer" class="disclaimer hidden">Planning estimate only. Appliance ratings, simultaneous use, local tariff rules, taxes, subsidies, and utility-approved connection sizes can change the final values.</p>
+        </section>
+      </main>
+    </div>
+  </body>
+</html>

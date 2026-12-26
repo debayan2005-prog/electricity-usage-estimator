@@ -1,0 +1,269 @@
+const $ = (selector) => document.querySelector(selector);
+const catalogPromise = fetch('/api/config').then(async (response) => {
+  if (!response.ok) throw new Error('Could not load appliance and tariff options.');
+  return response.json();
+});
+
+let config = null;
+let currentView = 'dashboard';
+let applianceSequence = 0;
+const applianceRows = [];
+
+function makeSelect(options, value) {
+  const select = document.createElement('select');
+  for (const option of options) {
+    const node = document.createElement('option');
+    if (typeof option === 'string') {
+      node.value = option;
+      node.textContent = option;
+    } else {
+      node.value = option.value;
+      node.textContent = option.label;
+    }
+    select.append(node);
+  }
+  if (value !== undefined) select.value = value;
+  return select;
+}
+
+function makeInput(type, value, attributes = {}) {
+  const input = document.createElement('input');
+  input.type = type;
+  input.value = value;
+  for (const [key, val] of Object.entries(attributes)) input[key] = val;
+  return input;
+}
+
+function makeLabel(text, control) {
+  const label = document.createElement('label');
+  label.append(document.createTextNode(text));
+  label.append(control);
+  return label;
+}
+
+function addApplianceRow(defaultName = 'Fan') {
+  const rowId = applianceSequence++;
+  const row = document.createElement('div');
+  row.className = 'appliance-row';
+
+  const applianceSelect = makeSelect(Object.keys(config.appliances), defaultName);
+  const typeSelect = makeSelect([]);
+  const wattsInput = makeInput('number', 0, { min: '0', max: '100000', step: '1' });
+  const quantityInput = makeInput('number', 1, { min: '1', max: '1000', step: '1' });
+  const hoursInput = makeInput('number', 0, { min: '0', max: '24', step: '0.5' });
+  const peakInput = document.createElement('input');
+  peakInput.type = 'checkbox';
+  peakInput.checked = true;
+
+  const applianceField = makeLabel('Appliance', applianceSelect);
+  const typeField = makeLabel('Type', typeSelect);
+  const wattsField = makeLabel('Wattage (W)', wattsInput);
+  const quantityField = makeLabel('Quantity', quantityInput);
+  const hoursField = makeLabel('Hours / day', hoursInput);
+  const peakLabel = document.createElement('label');
+  peakLabel.className = 'peak-control';
+  peakLabel.append(peakInput, document.createTextNode('Include'));
+  peakLabel.title = 'Include this appliance in the estimated peak running load.';
+  const remove = document.createElement('button');
+  remove.className = 'remove-row';
+  remove.type = 'button';
+  remove.title = 'Remove appliance';
+  remove.setAttribute('aria-label', 'Remove appliance');
+  remove.textContent = '×';
+
+  row.append(applianceField, typeField, wattsField, quantityField, hoursField, peakLabel, remove);
+  $('#appliance-list').append(row);
+
+  function updateVariants() {
+    const variants = config.appliances[applianceSelect.value];
+    const selectedType = Object.keys(variants)[0];
+    typeSelect.replaceChildren();
+    for (const variant of Object.keys(variants)) {
+      const option = document.createElement('option');
+      option.value = variant;
+      option.textContent = variant;
+      typeSelect.append(option);
+    }
+    typeSelect.value = selectedType;
+    updateWattage();
+  }
+
+  function updateWattage() {
+    const preset = config.appliances[applianceSelect.value][typeSelect.value];
+    wattsInput.value = preset === null ? '' : preset;
+    wattsInput.placeholder = preset === null ? 'Enter watts' : '';
+  }
+
+  function onChange() {
+    updateLoadPreview();
+  }
+
+  applianceSelect.addEventListener('change', updateVariants);
+  applianceSelect.addEventListener('change', onChange);
+  typeSelect.addEventListener('change', updateWattage);
+  typeSelect.addEventListener('change', onChange);
+  for (const control of [wattsInput, quantityInput, hoursInput, peakInput]) {
+    control.addEventListener('input', onChange);
+    control.addEventListener('change', onChange);
+  }
+  remove.addEventListener('click', () => {
+    if (applianceRows.length < 2) return;
+    const index = applianceRows.findIndex((entry) => entry.row === row);
+    if (index >= 0) applianceRows.splice(index, 1);
+    row.remove();
+    updateLoadPreview();
+  });
+
+  applianceRows.push({ row, applianceSelect, typeSelect, wattsInput, quantityInput, hoursInput, peakInput });
+  updateVariants();
+  updateLoadPreview();
+}
+
+function getAppliances() {
+  return applianceRows.map((entry) => ({
+    appliance: entry.applianceSelect.value,
+    variant: entry.typeSelect.value,
+    watts: Number(entry.wattsInput.value || 0),
+    quantity: Number(entry.quantityInput.value || 1),
+    hours_per_day: Number(entry.hoursInput.value || 0),
+    counts_in_peak: entry.peakInput.checked,
+  }));
+}
+
+function localSummary() {
+  const appliances = getAppliances();
+  const connected = appliances.reduce((sum, item) => sum + item.watts * item.quantity, 0) / 1000;
+  const peak = appliances.filter((item) => item.counts_in_peak).reduce((sum, item) => sum + item.watts * item.quantity, 0) / 1000;
+  const suggested = peak ? Math.ceil(peak * 1.2 * 2) / 2 : 0;
+  const kwh = appliances.reduce((sum, item) => sum + item.watts * item.quantity * item.hours_per_day * 30 / 1000, 0);
+  return { connected, peak, suggested, kva: suggested / 0.9, kwh };
+}
+
+function updateLoadPreview() {
+  const summary = localSummary();
+  $('#connected-load').innerHTML = `${summary.connected.toFixed(2)} <small>kW</small>`;
+  $('#peak-load').innerHTML = `${summary.peak.toFixed(2)} <small>kW</small>`;
+  $('#suggested-load').innerHTML = `${summary.suggested.toFixed(1)} <small>kW</small>`;
+  $('#suggested-kva').innerHTML = `${summary.kva.toFixed(2)} <small>kVA</small>`;
+}
+
+function setStatus(message = '', isError = false) {
+  const status = $('#status-message');
+  status.textContent = message;
+  status.classList.toggle('hidden', !message);
+  status.classList.toggle('error', isError);
+}
+
+function fillCompanyOptions() {
+  const state = $('#state-select').value;
+  const companies = config.distribution_companies[state] || [];
+  $('#company-select').replaceChildren();
+  for (const company of companies) {
+    const option = document.createElement('option');
+    option.value = company;
+    option.textContent = company;
+    $('#company-select').append(option);
+  }
+}
+
+function showView(view) {
+  currentView = view;
+  const dashboard = view === 'dashboard';
+  $('#dashboard-view').classList.toggle('hidden', !dashboard);
+  $('#tool-view').classList.toggle('hidden', dashboard);
+  document.querySelectorAll('[data-view]').forEach((button) => {
+    button.classList.toggle('active', button.dataset.view === view);
+  });
+  $('#breadcrumb-current').textContent = view === 'load' ? 'Load calculator' : view === 'bill' ? 'Bill estimator' : 'Dashboard';
+  setStatus('');
+  if (dashboard) return;
+
+  const isBill = view === 'bill';
+  $('#tool-kicker').textContent = isBill ? 'MONTHLY PLANNING' : 'NEW CONNECTION';
+  $('#tool-heading').textContent = isBill ? 'Monthly bill estimator' : 'Load calculator';
+  $('#tool-subheading').textContent = isBill
+    ? 'Estimate energy use and cost from your appliance list and electricity rate.'
+    : 'Estimate connected load, peak demand, and a practical connection size.';
+  $('#page-icon').textContent = isBill ? '₹' : 'ϟ';
+  $('#connection-card').classList.toggle('hidden', !isBill);
+  $('#rate-card').classList.toggle('hidden', !isBill);
+  $('#bill-summary').classList.add('hidden');
+  $('#disclaimer').classList.toggle('hidden', !isBill);
+  $('#calculate-button').innerHTML = isBill ? 'Estimate my bill <span>→</span>' : 'Calculate my load <span>→</span>';
+  updateLoadPreview();
+}
+
+async function calculate() {
+  setStatus('Calculating your estimate…');
+  const appliances = getAppliances();
+  const endpoint = currentView === 'bill' ? '/api/estimate/bill' : '/api/estimate/load';
+  const payload = { appliances };
+  if (currentView === 'bill') {
+    if (!$('#state-select').value || !$('#company-select').value) {
+      setStatus('Choose your State/UT and distribution company first.', true);
+      return;
+    }
+    payload.state = $('#state-select').value;
+    payload.company = $('#company-select').value;
+    payload.area = $('#area-select').value;
+    payload.phase = $('#phase-select').value;
+    payload.rate = Number($('#rate-value').value || 0);
+    payload.days_per_month = Number($('#billing-days').value || 30);
+  }
+
+  try {
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.detail || 'Could not calculate this estimate.');
+    $('#connected-load').innerHTML = `${result.connected_load_kw.toFixed(2)} <small>kW</small>`;
+    $('#peak-load').innerHTML = `${result.peak_running_load_kw.toFixed(2)} <small>kW</small>`;
+    $('#suggested-load').innerHTML = `${result.suggested_connection_kw.toFixed(1)} <small>kW</small>`;
+    $('#suggested-kva').innerHTML = `${result.suggested_connection_kva.toFixed(2)} <small>kVA</small>`;
+
+    if (currentView === 'bill') {
+      $('#monthly-energy').textContent = `${result.monthly_kwh.toFixed(2)} kWh`;
+      $('#energy-charge').textContent = `₹${result.energy_charge_rupees.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+      $('#fixed-charge').textContent = `₹${result.fixed_charge_rupees.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+      $('#estimated-bill').textContent = `₹${result.estimated_bill_rupees.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+      $('#tariff-rule').textContent = result.fixed_charge_rule;
+      $('#bill-summary').classList.remove('hidden');
+    }
+    setStatus('Estimate updated. Adjust any appliance details to recalculate.');
+  } catch (error) {
+    setStatus(error.message || 'The estimate could not be calculated. Please try again.', true);
+  }
+}
+
+async function initialize() {
+  try {
+    config = await catalogPromise;
+    const stateSelect = $('#state-select');
+    for (const state of Object.keys(config.distribution_companies)) {
+      const option = document.createElement('option');
+      option.value = state;
+      option.textContent = state;
+      stateSelect.append(option);
+    }
+    fillCompanyOptions();
+    stateSelect.addEventListener('change', fillCompanyOptions);
+    addApplianceRow();
+    document.querySelectorAll('[data-view]').forEach((button) => {
+      button.addEventListener('click', (event) => {
+        event.preventDefault();
+        showView(button.dataset.view);
+      });
+    });
+    $('#add-appliance').addEventListener('click', () => addApplianceRow());
+    $('#add-appliance-mobile').addEventListener('click', () => addApplianceRow());
+    $('#calculate-button').addEventListener('click', calculate);
+    showView('dashboard');
+  } catch (error) {
+    setStatus(error.message || 'Unable to connect to the app service.', true);
+  }
+}
+
+initialize();
