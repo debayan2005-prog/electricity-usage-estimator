@@ -1,21 +1,57 @@
 # Wattwise
 
-Wattwise is a household load and electricity bill estimator for India. It uses a Python FastAPI backend and a responsive static web interface. Vercel can serve the files in `public/` from its CDN and run the FastAPI app as a Python function.
+**A home electricity planning tool for India.** Wattwise helps households estimate the electrical load of their appliances, choose a practical connection size, and get an indicative monthly electricity bill.
 
-## Deploy on Vercel
+[Open Wattwise](https://electricity-usage-estimator.vercel.app)
 
-1. Commit and push this project to a GitHub repository.
-2. In Vercel, choose **Add New → Project** and import that GitHub repository.
-3. Keep the project root set to the repository root. Let Vercel detect the FastAPI app and Python runtime.
-4. Deploy. The dashboard is served from `public/index.html`; estimate requests are handled by the FastAPI endpoints in `app.py`.
+## What you can do
 
-The project uses `requirements.txt` for Python dependencies and `.python-version` to select Python 3.13. No environment variables are required.
+- **Plan a new connection:** Build an appliance list and view connected load, estimated peak load, and suggested connection capacity in kW and kVA.
+- **Estimate a monthly bill:** Enter appliance usage, select your State or Union Territory and distribution company, then provide the energy rate shown on your bill.
+- **Start with common appliances:** Pick an appliance and model type from the menus. Wattwise fills in a typical wattage that you can adjust to match the product label.
+- **Plan in one place:** Use the dashboard to open either calculator and review the results.
 
-## API routes
+## How to use Wattwise
 
-- `GET /api/health` — service status
-- `GET /api/config` — appliance and distribution-company options
-- `POST /api/estimate/load` — load and connection-size estimate
-- `POST /api/estimate/bill` — energy and bill estimate
+### Calculate your required connection load
 
-Appliance wattages are typical starting values. Users can edit them to match the appliance label. Fixed-charge rules are estimates based on the CEA tariff compilation and do not include every local slab, subsidy, tax, or surcharge.
+1. Open **Load calculator** from the dashboard.
+2. Add each appliance you expect to use. Choose its type, set its wattage and quantity, and mark whether it may run at peak time.
+3. Review connected load and estimated peak load. Wattwise adds a planning margin and suggests a connection size in kW and kVA.
+
+### Estimate monthly energy use and cost
+
+1. Open **Bill estimator**.
+2. Select your State or Union Territory, distribution company, home area, and connection phase.
+3. Add appliances and enter how many hours per day each one is used.
+4. Enter the rate from your electricity bill as rupees per unit or rupees per kWh, and set the billing period.
+5. Select **Estimate my bill** to see monthly energy use, energy charges, estimated fixed charges, and the estimated total.
+
+One electricity unit is equal to one kilowatt-hour (kWh), so the two rate labels use the same calculation.
+
+## How the estimates work
+
+- **Connected load** is the sum of appliance wattage multiplied by quantity.
+- **Peak load** sums the appliances marked for peak use.
+- **Suggested connection size** applies a 20% planning margin to peak load, then rounds up to the next 0.5 kW step.
+- **Suggested kVA** converts the suggested kW using an assumed power factor of 0.9.
+- **Monthly energy** is calculated from appliance wattage, quantity, daily hours of use, and billing days.
+- **Estimated bill** combines the entered energy rate with an estimated fixed charge for the selected utility and connection details.
+
+## How the project is built
+
+Wattwise uses a lightweight web interface and a Python calculation service:
+
+- **Frontend:** HTML, CSS, and JavaScript in `public/` provide the responsive dashboard, appliance forms, and result views.
+- **Backend:** Python and FastAPI in `app.py` validate calculator inputs and calculate load, energy, and bill estimates.
+- **Appliance data:** `appliance_data.py` contains the appliance and model choices with typical starting wattages.
+- **Tariff data:** `tariff_data.py` contains State and distribution-company options and the fixed-charge estimate rules based on the CEA tariff compilation.
+- **Hosting:** The project is deployed on Vercel.
+
+## Estimate limitations
+
+Wattwise is for planning and educational use. Appliance wattages and usage hours affect the results, and actual demand can vary. The bill estimate is not an official utility calculation: tariff slabs, duties, taxes, subsidies, rebates, fuel adjustments, and other local charges may change the amount due. Always check your latest electricity tariff or contact your distribution company before making a connection or billing decision.
+
+## Author
+
+**Debayan Laha** · [Portfolio](https://portfolio-9lt9.vercel.app/) · [GitHub](https://github.com/debayan2005-prog) · [LinkedIn](https://www.linkedin.com/in/debayan-laha-0b05b2329/) · [X](https://x.com/LahaDebayan)
