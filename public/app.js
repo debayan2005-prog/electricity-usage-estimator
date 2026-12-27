@@ -169,32 +169,70 @@ function fillCompanyOptions() {
 function showView(view) {
   currentView = view;
   const dashboard = view === 'dashboard';
+  const isCircuit = view === 'circuits';
   $('#dashboard-view').classList.toggle('hidden', !dashboard);
   $('#tool-view').classList.toggle('hidden', dashboard);
   document.querySelectorAll('[data-view]').forEach((button) => {
     button.classList.toggle('active', button.dataset.view === view);
   });
-  $('#breadcrumb-current').textContent = view === 'load' ? 'Load calculator' : view === 'bill' ? 'Bill estimator' : 'Dashboard';
+  $('#breadcrumb-current').textContent = view === 'load' ? 'Load calculator' : view === 'bill' ? 'Bill estimator' : isCircuit ? 'Circuit worksheet' : 'Dashboard';
   setStatus('');
   if (dashboard) return;
 
   const isBill = view === 'bill';
-  $('#tool-kicker').textContent = isBill ? 'MONTHLY PLANNING' : 'NEW CONNECTION';
-  $('#tool-heading').textContent = isBill ? 'Monthly bill estimator' : 'Load calculator';
-  $('#tool-subheading').textContent = isBill
+  $('#tool-kicker').textContent = isCircuit ? 'ELECTRICIAN WORKSHEET' : isBill ? 'MONTHLY PLANNING' : 'NEW CONNECTION';
+  $('#tool-heading').textContent = isCircuit ? 'Circuit sizing worksheet' : isBill ? 'Monthly bill estimator' : 'Load calculator';
+  $('#tool-subheading').textContent = isCircuit
+    ? 'Estimate current and review preliminary single-phase cable and MCB candidates.'
+    : isBill
     ? 'Estimate energy use and cost from your appliance list and electricity rate.'
     : 'Estimate connected load, peak demand, and a practical connection size.';
-  $('#page-icon').textContent = isBill ? '₹' : 'ϟ';
+  $('#page-icon').textContent = isCircuit ? '⌁' : isBill ? '₹' : 'ϟ';
   $('#connection-card').classList.toggle('hidden', !isBill);
   $('#rate-card').classList.toggle('hidden', !isBill);
+  $('#circuit-card').classList.toggle('hidden', !isCircuit);
+  $('#circuit-results').classList.add('hidden');
+  $('#appliance-card').classList.toggle('hidden', isCircuit);
+  $('#load-result').classList.toggle('hidden', isCircuit);
   $('#bill-summary').classList.add('hidden');
+  $('#action-row').classList.toggle('hidden', false);
   $('#disclaimer').classList.toggle('hidden', !isBill);
-  $('#calculate-button').innerHTML = isBill ? 'Estimate my bill <span>→</span>' : 'Calculate my load <span>→</span>';
-  updateLoadPreview();
+  $('#calculate-button').innerHTML = isCircuit ? 'Size this circuit <span>→</span>' : isBill ? 'Estimate my bill <span>→</span>' : 'Calculate my load <span>→</span>';
+  $('#estimate-note').textContent = isCircuit ? 'Reference estimate for electrician review' : 'Estimate updates from the details you enter';
+  if (!isCircuit) updateLoadPreview();
 }
 
 async function calculate() {
   setStatus('Calculating your estimate…');
+  if (currentView === 'circuits') {
+    const payload = {
+      load_w: Number($('#circuit-load-w').value),
+      voltage_v: Number($('#circuit-voltage').value),
+      power_factor: Number($('#circuit-pf').value),
+      route_length_m: Number($('#circuit-length').value),
+      installation_method: $('#circuit-method').value,
+    };
+    try {
+      const response = await fetch('/api/estimate/circuit', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.detail || 'Could not size this circuit.');
+      $('#circuit-current').innerHTML = `${result.design_current_a.toFixed(2)} <small>A</small>`;
+      $('#circuit-mcb').innerHTML = result.mcb_rating_a === null ? '— <small>A</small>' : `${result.mcb_rating_a} <small>A</small>`;
+      $('#circuit-wire').innerHTML = result.cable_size_mm2 === null ? '— <small>mm²</small>' : `${result.cable_size_mm2} <small>mm²</small>`;
+      $('#circuit-ampacity').textContent = result.cable_reference_ampacity_a === undefined
+        ? 'No matching reference entry' : `Reference ampacity: ${result.cable_reference_ampacity_a} A`;
+      $('#circuit-drop').innerHTML = result.estimated_voltage_drop_percent === undefined
+        ? '— <small>%</small>' : `${result.estimated_voltage_drop_percent.toFixed(2)} <small>%</small>`;
+      $('#circuit-warning').textContent = result.message;
+      $('#circuit-results').classList.remove('hidden');
+      setStatus('Circuit worksheet updated. Review the assumptions before using the result.');
+    } catch (error) {
+      setStatus(error.message || 'The circuit estimate could not be calculated.', true);
+    }
+    return;
+  }
   const appliances = getAppliances();
   const endpoint = currentView === 'bill' ? '/api/estimate/bill' : '/api/estimate/load';
   const payload = { appliances };

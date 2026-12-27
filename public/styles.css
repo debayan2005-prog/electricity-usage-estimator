@@ -11,3 +11,10 @@
 @media(max-width:1050px){.site-footer{padding-left:92px;padding-right:30px}}
 @media(max-width:760px){.site-footer{padding:12px 17px 16px 79px;font-size:9px}.social-links{gap:6px}.social-links a{width:28px;height:28px}}
 @media(max-width:450px){.site-footer{padding-left:64px;padding-right:12px}.social-links{gap:4px}.social-links a{width:25px;height:25px}}
+
+/* Circuit worksheet */
+@media(min-width:1051px){.tool-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.tool-card{padding-left:18px;padding-right:18px}.tool-title{font-size:18px}.tool-description{font-size:10px}}
+.kicker-dot.amber{background:#e9b75b}.circuit-icon{color:#ae7c20;background:#fff5df}.circuit-card .card-link{color:#a7771d}.circuit-card:hover .arrow-circle{background:#fff6e5;border-color:#f1e2bd;color:#a7771d}.circuit-panel .panel-help{margin-bottom:14px}.circuit-grid{grid-template-columns:repeat(5,minmax(0,1fr))}.circuit-grid input,.circuit-grid select{font-variant-numeric:tabular-nums}.circuit-results{margin-top:14px}.circuit-result-grid{margin-bottom:15px}.circuit-warning{margin:0;padding:12px 13px;border:1px solid #f0e3bd;border-radius:8px;background:#fffaf0;color:#806320;font-size:10px;line-height:1.55}
+@media(max-width:1050px){.circuit-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:760px){.circuit-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:450px){.circuit-grid{grid-template-columns:1fr}}

@@ -8,6 +8,7 @@
 
 - **Plan a new connection:** Build an appliance list and view connected load, estimated peak load, and suggested connection capacity in kW and kVA.
 - **Estimate a monthly bill:** Enter appliance usage, select your State or Union Territory and distribution company, then provide the energy rate shown on your bill.
+- **Review a circuit:** Use the preliminary single-phase worksheet to estimate design current, a nominal MCB candidate, a product-referenced copper conductor size, and voltage drop.
 - **Start with common appliances:** Pick an appliance and model type from the menus. Wattwise fills in a typical wattage that you can adjust to match the product label.
 - **Plan in one place:** Use the dashboard to open either calculator and review the results.
 
@@ -29,6 +30,14 @@
 
 One electricity unit is equal to one kilowatt-hour (kWh), so the two rate labels use the same calculation.
 
+### Review a single-phase circuit
+
+1. Open **Circuit worksheet** from the dashboard.
+2. Enter the circuit load, supply voltage, power factor, one-way route length, and installation method.
+3. Review the estimated current and preliminary MCB and cable candidates.
+
+The cable ampacity figures refer to the listed Polycab Optima+ LF FR copper wire data and its stated installation conditions. The voltage-drop figure uses the listed conductor resistance at 20°C. This worksheet does not check every sizing condition, including temperature and grouping derating, fault levels, protective-device trip characteristics, motor starting current, earthing, or local requirements. It is a planning aid for licensed electricians, not an installation specification. A visual wiring-design workspace for residential and industrial projects is a future extension.
+
 ## How the estimates work
 
 - **Connected load** is the sum of appliance wattage multiplied by quantity.
@@ -46,6 +55,7 @@ Wattwise uses a lightweight web interface and a Python calculation service:
 - **Backend:** Python and FastAPI in `app.py` validate calculator inputs and calculate load, energy, and bill estimates.
 - **Appliance data:** `appliance_data.py` contains the appliance and model choices with typical starting wattages.
 - **Tariff data:** `tariff_data.py` contains State and distribution-company options and the fixed-charge estimate rules based on the CEA tariff compilation.
+- **Wiring reference data:** `wiring_data.py` contains the published single-phase copper-wire ratings used by the preliminary circuit worksheet.
 - **Hosting:** The project is deployed on Vercel.
 
 ## Estimate limitations

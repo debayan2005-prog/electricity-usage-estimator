@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 
 from appliance_data import APPLIANCE_CATALOG
 from tariff_data import DISTRIBUTION_COMPANIES, TARIFF_SOURCE, estimate_fixed_charge
+from wiring_data import CABLE_REFERENCE, CABLE_REFERENCE_URL, MCB_RATINGS_A
 
 app = FastAPI(title="India Electricity Estimator API", version="1.0.0")
 
@@ -32,6 +33,14 @@ class BillRequest(ApplianceRequest):
     phase: Literal["Single phase", "Three phase"]
     rate: float = Field(ge=0, le=100000)
     days_per_month: int = Field(default=30, ge=1, le=31)
+
+
+class CircuitRequest(BaseModel):
+    load_w: float = Field(gt=0, le=100000)
+    voltage_v: float = Field(default=230, ge=200, le=250)
+    power_factor: float = Field(default=0.9, ge=0.5, le=1)
+    route_length_m: float = Field(default=15, ge=1, le=500)
+    installation_method: Literal["conduit", "clipped_direct"]
 
 
 def summarize_load(appliances: list[ApplianceInput], days_per_month: int = 30) -> dict:
@@ -102,4 +111,45 @@ def estimate_bill(request: BillRequest):
         "fixed_charge_rupees": round(fixed_charge, 2),
         "fixed_charge_rule": fixed_rule,
         "estimated_bill_rupees": round(energy_charge + fixed_charge, 2),
+    }
+
+
+@app.post("/api/estimate/circuit")
+def estimate_circuit(request: CircuitRequest):
+    """Return a preliminary single-phase circuit sizing worksheet estimate."""
+    design_current = request.load_w / (request.voltage_v * request.power_factor)
+    breaker = next((rating for rating in MCB_RATINGS_A if rating >= design_current), None)
+    if breaker is None:
+        return {
+            "design_current_a": round(design_current, 2),
+            "mcb_rating_a": None,
+            "cable_size_mm2": None,
+            "message": "Load is beyond this worksheet's reference range. A licensed electrician must split and design the circuits.",
+        }
+
+    cable_candidates = [
+        cable for cable in CABLE_REFERENCE
+        if cable[request.installation_method] >= breaker and cable["size_mm2"] >= 1.5
+    ]
+    if not cable_candidates:
+        return {
+            "design_current_a": round(design_current, 2),
+            "mcb_rating_a": breaker,
+            "cable_size_mm2": None,
+            "message": "No matching cable is available in the reference table. A licensed electrician must select the cable and protection.",
+        }
+
+    cable = cable_candidates[0]
+    resistance_ohm_km = cable["resistance_ohm_km"]
+    voltage_drop_v = 2 * request.route_length_m * design_current * resistance_ohm_km / 1000
+    return {
+        "design_current_a": round(design_current, 2),
+        "mcb_rating_a": breaker,
+        "cable_size_mm2": cable["size_mm2"],
+        "cable_reference_ampacity_a": cable[request.installation_method],
+        "estimated_voltage_drop_v_at_20c": round(voltage_drop_v, 2),
+        "estimated_voltage_drop_percent": round(voltage_drop_v / request.voltage_v * 100, 2),
+        "reference": "Polycab Optima+ LF FR copper wire published ratings; 40°C, two loaded conductors for single phase.",
+        "reference_url": CABLE_REFERENCE_URL,
+        "message": "Preliminary worksheet only. A licensed electrician must verify cable derating, voltage drop, fault protection, starting current, and local code requirements before installation.",
     }
