@@ -253,22 +253,32 @@ function showView(view) {
   if (!isCircuit) updateLoadPreview();
 }
 
+function getCircuitPayload() {
+  return {
+    elements: circuitRows.map((entry) => ({
+      appliance: entry.applianceSelect.value,
+      variant: entry.typeSelect.value,
+      watts: Number(entry.wattsInput.value || 0),
+      quantity: Number(entry.quantityInput.value || 1),
+      route_length_m: Number(entry.lengthInput.value || 10),
+    })),
+    voltage_v: Number($('#circuit-voltage').value),
+    power_factor: Number($('#circuit-pf').value),
+    main_route_length_m: Number($('#circuit-main-length').value),
+  };
+}
+
+function validCircuitPayload(payload) {
+  return payload.elements.length > 0 && payload.elements.every((element) =>
+    element.watts >= 1 && element.route_length_m >= 1 && element.quantity >= 1
+  );
+}
+
 async function calculate() {
   setStatus('Calculating your estimate…');
   if (currentView === 'circuits') {
-    const payload = {
-      elements: circuitRows.map((entry) => ({
-        appliance: entry.applianceSelect.value,
-        variant: entry.typeSelect.value,
-        watts: Number(entry.wattsInput.value || 0),
-        quantity: Number(entry.quantityInput.value || 1),
-        route_length_m: Number(entry.lengthInput.value || 10),
-      })),
-      voltage_v: Number($('#circuit-voltage').value),
-      power_factor: Number($('#circuit-pf').value),
-      main_route_length_m: Number($('#circuit-main-length').value),
-    };
-    if (payload.elements.some((element) => !element.watts || element.watts < 1 || element.route_length_m < 1)) {
+    const payload = getCircuitPayload();
+    if (!validCircuitPayload(payload)) {
       setStatus('Enter a wattage and branch route length for every element.', true);
       return;
     }
@@ -383,6 +393,32 @@ async function initialize() {
     $('#add-circuit-element').addEventListener('click', () => addCircuitElementRow());
     $('#add-circuit-element-mobile').addEventListener('click', () => addCircuitElementRow());
     $('#calculate-button').addEventListener('click', calculate);
+    $('#download-wiring-pdf').addEventListener('click', async () => {
+      const payload = getCircuitPayload();
+      if (!validCircuitPayload(payload)) {
+        setStatus('Enter a wattage and branch route length for every element before downloading.', true);
+        return;
+      }
+      setStatus('Preparing your PDF…');
+      try {
+        const response = await fetch('/api/export/wiring-pdf', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+        });
+        if (!response.ok) {
+          const error = await response.json();
+          throw new Error(error.detail || 'Could not create the PDF.');
+        }
+        const file = URL.createObjectURL(await response.blob());
+        const anchor = document.createElement('a');
+        anchor.href = file;
+        anchor.download = 'wattwise-house-wiring-estimate.pdf';
+        anchor.click();
+        window.setTimeout(() => URL.revokeObjectURL(file), 1000);
+        setStatus('Your wiring estimate PDF has been downloaded.');
+      } catch (error) {
+        setStatus(error.message || 'Could not create the PDF.', true);
+      }
+    });
     showView('dashboard');
   } catch (error) {
     setStatus(error.message || 'Unable to connect to the app service.', true);

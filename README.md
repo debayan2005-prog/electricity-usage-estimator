@@ -35,7 +35,7 @@ One electricity unit is equal to one kilowatt-hour (kWh), so the two rate labels
 1. Open **Circuit worksheet** from the dashboard.
 2. Add each light, fan, or other appliance group. Select its type, check the wattage, set the quantity, and enter the one-way branch route length.
 3. Enter supply voltage, power factor, and the main supply route length.
-4. Review the branch recommendations and the whole-house main supply summary.
+4. Review the branch recommendations and the whole-house main supply summary. Select **Download PDF** to save the current worksheet as a report.
 
 The cable ampacity figures refer to APAR's approximate copper house-wire chart for PVC-insulated conductors in conduit near 40°C. All entered appliance groups are assumed to run together when estimating the main supply. Voltage drop is an approximate calculation based on copper resistivity at 20°C. This worksheet does not check every sizing condition, including temperature and grouping derating, fault levels, protective-device trip characteristics or coordination, motor starting current, earthing, or local requirements. It is a planning aid for licensed electricians, not an installation specification. A visual wiring-design workspace for residential and industrial projects is a future extension.
 

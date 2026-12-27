@@ -26,3 +26,4 @@
 @media(max-width:760px){.circuit-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:450px){.circuit-grid{grid-template-columns:1fr}}
 .branch-result-head,.branch-result-row{grid-template-columns:1.75fr .7fr .75fr .6fr .9fr .65fr}
+.pdf-download-button{white-space:nowrap;flex:0 0 auto}.branch-results-heading{align-items:center}

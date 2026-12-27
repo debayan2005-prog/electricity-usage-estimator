@@ -1,10 +1,17 @@
 """FastAPI backend for the Vercel-hosted electricity estimator."""
 
 import math
+from io import BytesIO
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
+from reportlab.lib import colors
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import getSampleStyleSheet
+from reportlab.lib.units import mm
+from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from appliance_data import APPLIANCE_CATALOG
 from tariff_data import DISTRIBUTION_COMPANIES, TARIFF_SOURCE, estimate_fixed_charge
@@ -135,7 +142,6 @@ def size_branch(load_w: float, route_length_m: float, voltage_v: float, power_fa
             "cable_size_mm2": None,
             "cable_reference_ampacity_a": None,
             "estimated_voltage_drop_percent": None,
-            "estimated_voltage_drop_percent": None,
         }
 
     resistance_ohm_km = 17.241 / cable["size_mm2"]
@@ -181,3 +187,86 @@ def estimate_circuit(request: HouseWiringRequest):
         "reference_url": CABLE_REFERENCE_URL,
         "message": "Preliminary worksheet only. All entered loads are assumed to run together. A licensed electrician must verify cable derating, voltage drop, fault protection, breaker and fuse coordination, starting current, and local code requirements before installation.",
     }
+
+
+@app.post("/api/export/wiring-pdf")
+def export_wiring_pdf(request: HouseWiringRequest):
+    estimate = estimate_circuit(request)
+    buffer = BytesIO()
+    document = SimpleDocTemplate(
+        buffer, pagesize=A4, rightMargin=16 * mm, leftMargin=16 * mm,
+        topMargin=16 * mm, bottomMargin=16 * mm,
+        title="Wattwise House Wiring Estimate",
+    )
+    styles = getSampleStyleSheet()
+    story = [
+        Paragraph("Wattwise | House Wiring Estimate", styles["Title"]),
+        Paragraph("Preliminary single-phase planning worksheet", styles["Normal"]),
+        Spacer(1, 6 * mm),
+        Paragraph(
+            f"Total connected load: {estimate['total_connected_load_w']:,.0f} W "
+            f"({estimate['total_connected_load_kw']:.2f} kW) | "
+            f"Main route: {estimate['main_route_length_m']:g} m",
+            styles["Heading3"],
+        ),
+    ]
+
+    main = estimate["main"]
+    main_table = Table([
+        ["Main estimate", "Result"],
+        ["Design current", f"{main['design_current_a']:.2f} A"],
+        ["Main MCB candidate", f"{main['mcb_rating_a']} A" if main["mcb_rating_a"] else "Outside reference range"],
+        ["Main wire reference", f"{main['cable_size_mm2']:g} mm^2" if main["cable_size_mm2"] else "Outside reference range"],
+        ["Main fuse candidate", f"{main['fuse_rating_a']} A" if main["fuse_rating_a"] else "Outside reference range"],
+        ["Estimated voltage drop", f"{main['estimated_voltage_drop_percent']:.2f}%" if main["estimated_voltage_drop_percent"] is not None else "Not available"],
+    ], colWidths=[75 * mm, 85 * mm])
+    main_table.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#eaf0ff")),
+        ("TEXTCOLOR", (0, 0), (-1, 0), colors.HexColor("#243754")),
+        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+        ("GRID", (0, 0), (-1, -1), 0.35, colors.HexColor("#dce3ed")),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("TOPPADDING", (0, 0), (-1, -1), 7),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
+    ]))
+    story.extend([main_table, Spacer(1, 7 * mm), Paragraph("Branch recommendations", styles["Heading2"])])
+
+    branch_data = [["Element", "Load", "Current", "MCB", "Wire", "Voltage drop"]]
+    for branch in estimate["branches"]:
+        branch_data.append([
+            f"{branch['appliance']} / {branch['variant']}\n{branch['quantity']} x {branch['watts_each']:g} W",
+            f"{branch['load_w']:g} W",
+            f"{branch['design_current_a']:.2f} A",
+            f"{branch['mcb_rating_a']} A" if branch["mcb_rating_a"] else "—",
+            f"{branch['cable_size_mm2']:g} mm^2" if branch["cable_size_mm2"] else "Not covered",
+            f"{branch['estimated_voltage_drop_percent']:.2f}%" if branch["estimated_voltage_drop_percent"] is not None else "—",
+        ])
+    branch_table = Table(branch_data, repeatRows=1, colWidths=[58 * mm, 20 * mm, 22 * mm, 17 * mm, 21 * mm, 22 * mm])
+    branch_table.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#eaf0ff")),
+        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+        ("GRID", (0, 0), (-1, -1), 0.35, colors.HexColor("#dce3ed")),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("FONTSIZE", (0, 0), (-1, -1), 8),
+        ("TOPPADDING", (0, 0), (-1, -1), 6),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+    ]))
+    story.extend([branch_table, Spacer(1, 6 * mm), Paragraph("Reference and notes", styles["Heading2"])])
+    story.append(Paragraph(
+        f"Cable ampacity reference: <link href='{CABLE_REFERENCE_URL}' color='#3569e8'>APAR copper house-wire chart</link>, "
+        "approximate values for PVC-insulated conductors in conduit near 40 C. All listed appliance groups are assumed to run together for the main estimate.",
+        styles["BodyText"],
+    ))
+    story.append(Spacer(1, 2 * mm))
+    story.append(Paragraph(
+        "Planning estimate only. A licensed electrician must verify the selected cable, derating, voltage drop, fault protection, "
+        "MCB and fuse coordination, starting current, earthing, and local code requirements before installation. This document is not an installation specification.",
+        styles["BodyText"],
+    ))
+    document.build(story)
+    buffer.seek(0)
+    return StreamingResponse(
+        buffer,
+        media_type="application/pdf",
+        headers={"Content-Disposition": 'attachment; filename="wattwise-house-wiring-estimate.pdf"'},
+    )
