@@ -8,6 +8,7 @@ standard domestic estimate; it is not a complete bill simulator.
 from math import ceil
 
 TARIFF_SOURCE = "CEA, Tariff and Duty of Electricity Supply in India, March 2026"
+TARIFF_SOURCE_URL = "https://cea.nic.in/fs___a/tariff-and-duty-of-electricity-supply-in-india-march-2026/?lang=en"
 
 DISTRIBUTION_COMPANIES = {
     "Andaman and Nicobar Islands": ["Electricity Department, Andaman and Nicobar Islands"],

@@ -15,8 +15,8 @@ from reportlab.lib.units import mm
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from appliance_data import APPLIANCE_CATALOG
-from tariff_data import DISTRIBUTION_COMPANIES, TARIFF_SOURCE, estimate_fixed_charge
-from wiring_data import CABLE_REFERENCE, CABLE_REFERENCE_URL, FUSE_RATINGS_A, MCB_RATINGS_A
+from tariff_data import DISTRIBUTION_COMPANIES, TARIFF_SOURCE, TARIFF_SOURCE_URL, estimate_fixed_charge
+from wiring_data import CABLE_REFERENCE, CABLE_REFERENCE_URL, MCB_RATINGS_A
 
 app = FastAPI(title="India Electricity Estimator API", version="1.0.0")
 
@@ -34,12 +34,20 @@ class ApplianceRequest(BaseModel):
     appliances: list[ApplianceInput] = Field(min_length=1, max_length=100)
 
 
+class TariffSlab(BaseModel):
+    upper_units: float | None = Field(default=None, gt=0, le=1000000)
+    rate_rupees_per_unit: float = Field(ge=0, le=100000)
+
+
 class BillRequest(ApplianceRequest):
     state: str
     company: str
     area: Literal["Urban", "Rural"]
     phase: Literal["Single phase", "Three phase"]
-    rate: float = Field(ge=0, le=100000)
+    rate: float | None = Field(default=None, ge=0, le=100000)
+    tariff_slabs: list[TariffSlab] | None = Field(default=None, min_length=1, max_length=12)
+    fixed_charge_override_rupees: float | None = Field(default=None, ge=0, le=10000000)
+    other_charges_rupees: float = Field(default=0, ge=0, le=10000000)
     days_per_month: int = Field(default=30, ge=1, le=31)
 
 
@@ -58,6 +66,7 @@ class HouseWiringRequest(BaseModel):
     voltage_v: float = Field(default=230, ge=200, le=250)
     power_factor: float = Field(default=0.9, ge=0.5, le=1)
     main_route_length_m: float = Field(default=15, ge=1, le=500)
+    ampacity_correction_factor: float = Field(default=1, gt=0, le=1)
 
 
 def summarize_load(appliances: list[ApplianceInput], days_per_month: int = 30) -> dict:
@@ -94,6 +103,9 @@ def get_config():
         "appliances": APPLIANCE_CATALOG,
         "distribution_companies": DISTRIBUTION_COMPANIES,
         "tariff_source": TARIFF_SOURCE,
+        "tariff_source_url": TARIFF_SOURCE_URL,
+        "tariff_data_snapshot": "March 2026",
+        "fixed_charge_estimate_note": "Indicative state/utility estimate; verify the current tariff order, consumer category, connection load and bill-specific charges.",
         "power_factor": 0.9,
     }
 
@@ -111,6 +123,21 @@ def estimate_bill(request: BillRequest):
     if request.company not in companies:
         raise HTTPException(status_code=400, detail="Select a distribution company listed for this State or UT.")
 
+    if request.tariff_slabs:
+        previous_limit = 0.0
+        for index, slab in enumerate(request.tariff_slabs):
+            if slab.upper_units is None:
+                if index != len(request.tariff_slabs) - 1:
+                    raise HTTPException(status_code=400, detail="Only the final tariff slab can have no upper unit limit.")
+                continue
+            if slab.upper_units <= previous_limit:
+                raise HTTPException(status_code=400, detail="Tariff slab upper limits must increase from one row to the next.")
+            previous_limit = slab.upper_units
+        if request.tariff_slabs[-1].upper_units is not None:
+            raise HTTPException(status_code=400, detail="Set the final tariff slab upper limit to blank so it covers all remaining units.")
+    elif request.rate is None:
+        raise HTTPException(status_code=400, detail="Enter a flat rate or provide a complete tariff slab schedule.")
+
     summary = summarize_load(request.appliances, request.days_per_month)
     fixed_charge, fixed_rule = estimate_fixed_charge(
         state=request.state,
@@ -120,42 +147,88 @@ def estimate_bill(request: BillRequest):
         area=request.area,
         phase=request.phase,
     )
-    energy_charge = summary["monthly_kwh"] * request.rate
+    slab_breakdown = []
+    if request.tariff_slabs:
+        energy_charge = 0.0
+        lower_limit = 0.0
+        for slab in request.tariff_slabs:
+            upper_limit = slab.upper_units
+            used_units = max(0.0, summary["monthly_kwh"] - lower_limit)
+            if upper_limit is not None:
+                used_units = min(used_units, upper_limit - lower_limit)
+            slab_charge = used_units * slab.rate_rupees_per_unit
+            slab_breakdown.append({
+                "from_units": round(lower_limit, 2),
+                "to_units": None if upper_limit is None else round(upper_limit, 2),
+                "units_charged": round(used_units, 2),
+                "rate_rupees_per_unit": slab.rate_rupees_per_unit,
+                "charge_rupees": round(slab_charge, 2),
+            })
+            energy_charge += slab_charge
+            if upper_limit is not None:
+                lower_limit = upper_limit
+        tariff_method = "Cumulative tariff slabs entered by user"
+    else:
+        energy_charge = summary["monthly_kwh"] * request.rate
+        tariff_method = "Flat rate entered by user"
+
+    if request.fixed_charge_override_rupees is None:
+        fixed_charge_source = "CEA March 2026 fixed-charge estimate"
+    else:
+        fixed_charge = request.fixed_charge_override_rupees
+        fixed_rule = "Fixed charge entered by user"
+        fixed_charge_source = "User-entered bill value"
     return {
         **summary,
         "energy_rate_rupees_per_kwh": request.rate,
+        "tariff_method": tariff_method,
+        "slab_breakdown": slab_breakdown,
         "energy_charge_rupees": round(energy_charge, 2),
         "fixed_charge_rupees": round(fixed_charge, 2),
         "fixed_charge_rule": fixed_rule,
-        "estimated_bill_rupees": round(energy_charge + fixed_charge, 2),
+        "fixed_charge_source": fixed_charge_source,
+        "tariff_source": TARIFF_SOURCE,
+        "tariff_source_url": TARIFF_SOURCE_URL,
+        "other_charges_rupees": round(request.other_charges_rupees, 2),
+        "estimated_bill_rupees": round(energy_charge + fixed_charge + request.other_charges_rupees, 2),
     }
 
 
-def size_branch(load_w: float, route_length_m: float, voltage_v: float, power_factor: float) -> dict:
+def size_branch(
+    load_w: float,
+    route_length_m: float,
+    voltage_v: float,
+    power_factor: float,
+    ampacity_correction_factor: float = 1.0,
+) -> dict:
     current = load_w / (voltage_v * power_factor)
     mcb = next((rating for rating in MCB_RATINGS_A if rating >= current), None)
-    cable = next((row for row in CABLE_REFERENCE if mcb is not None and row["conduit"] >= mcb and row["size_mm2"] >= 1.5), None)
-    fuse = next((rating for rating in FUSE_RATINGS_A if rating >= current), None)
+    cable = next((
+        row for row in CABLE_REFERENCE
+        if mcb is not None and row["conduit"] * ampacity_correction_factor >= mcb and row["size_mm2"] >= 1.5
+    ), None)
     if cable is None:
         return {
             "load_w": round(load_w, 1),
             "design_current_a": round(current, 2),
             "mcb_rating_a": mcb,
-            "fuse_rating_a": fuse,
             "cable_size_mm2": None,
             "cable_reference_ampacity_a": None,
+            "cable_derated_ampacity_a": None,
             "estimated_voltage_drop_percent": None,
         }
 
     resistance_ohm_km = 17.241 / cable["size_mm2"]
+    # This is an upper-bound planning case: the circuit load is treated as if it
+    # were all at the farthest entered point. It is not a route-segment model.
     voltage_drop_v = 2 * route_length_m * current * resistance_ohm_km / 1000
     return {
         "load_w": round(load_w, 1),
         "design_current_a": round(current, 2),
         "mcb_rating_a": mcb,
-        "fuse_rating_a": fuse,
         "cable_size_mm2": cable["size_mm2"],
         "cable_reference_ampacity_a": cable["conduit"],
+        "cable_derated_ampacity_a": round(cable["conduit"] * ampacity_correction_factor, 2),
         "estimated_voltage_drop_percent": round(voltage_drop_v / voltage_v * 100, 2),
     }
 
@@ -180,8 +253,10 @@ def estimate_circuit(request: HouseWiringRequest):
 
     branches = []
     for group in grouped.values():
-        result = size_branch(group["load_w"], group["route_length_m"], request.voltage_v, request.power_factor)
-        result.pop("fuse_rating_a", None)
+        result = size_branch(
+            group["load_w"], group["route_length_m"], request.voltage_v,
+            request.power_factor, request.ampacity_correction_factor,
+        )
         result.update({
             "room": ", ".join(group["rooms"]),
             "circuit_name": group["circuit_name"],
@@ -190,12 +265,16 @@ def estimate_circuit(request: HouseWiringRequest):
         })
         branches.append(result)
 
-    main = size_branch(total_load_w, request.main_route_length_m, request.voltage_v, request.power_factor)
+    main = size_branch(
+        total_load_w, request.main_route_length_m, request.voltage_v,
+        request.power_factor, request.ampacity_correction_factor,
+    )
     return {
         "branches": branches,
         "total_connected_load_w": round(total_load_w, 1),
         "total_connected_load_kw": round(total_load_w / 1000, 3),
         "main_route_length_m": request.main_route_length_m,
+        "ampacity_correction_factor": request.ampacity_correction_factor,
         "main": main,
         "reference": "Approximate copper house-wire ampacity figures published by APAR for PVC-insulated wire in conduit near 40°C.",
         "reference_url": CABLE_REFERENCE_URL,
@@ -231,7 +310,7 @@ def export_wiring_pdf(request: HouseWiringRequest):
         ["Design current", f"{main['design_current_a']:.2f} A"],
         ["Main MCB candidate", f"{main['mcb_rating_a']} A" if main["mcb_rating_a"] else "Outside reference range"],
         ["Main wire reference", f"{main['cable_size_mm2']:g} mm^2" if main["cable_size_mm2"] else "Outside reference range"],
-        ["Main fuse candidate", f"{main['fuse_rating_a']} A" if main["fuse_rating_a"] else "Outside reference range"],
+        ["Upstream fuse", "Not assessed"],
         ["Estimated voltage drop", f"{main['estimated_voltage_drop_percent']:.2f}%" if main["estimated_voltage_drop_percent"] is not None else "Not available"],
     ], colWidths=[75 * mm, 85 * mm])
     main_table.setStyle(TableStyle([
@@ -271,13 +350,14 @@ def export_wiring_pdf(request: HouseWiringRequest):
     story.extend([branch_table, Spacer(1, 6 * mm), Paragraph("Reference and notes", styles["Heading2"])])
     story.append(Paragraph(
         f"Cable ampacity reference: <link href='{CABLE_REFERENCE_URL}' color='#3569e8'>APAR copper house-wire chart</link>, "
-        "approximate values for PVC-insulated conductors in conduit near 40 C. All listed appliance groups are assumed to run together for the main estimate.",
+        f"approximate values for PVC-insulated conductors in conduit near 40 C. User-entered ampacity correction factor: {estimate['ampacity_correction_factor']:.2f}. "
+        "All listed appliance groups are assumed to run together for the main estimate; branch voltage drop applies the grouped load at the longest entered route.",
         styles["BodyText"],
     ))
     story.append(Spacer(1, 2 * mm))
     story.append(Paragraph(
-        "Planning estimate only. A licensed electrician must verify the selected cable, derating, voltage drop, fault protection, "
-        "MCB and fuse coordination, starting current, earthing, and local code requirements before installation. This document is not an installation specification.",
+        "Planning estimate only. The single correction factor is not a full installation derating calculation. Fault current, breaker breaking capacity, trip curves, selectivity, upstream fuse coordination, starting current, earthing, and local code checks are not calculated. "
+        "A licensed electrician must verify all selections before installation. This document is not an installation specification.",
         styles["BodyText"],
     ))
     document.build(story)

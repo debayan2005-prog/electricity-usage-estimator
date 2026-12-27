@@ -124,8 +124,9 @@
               <label>Supply voltage (V)<input id="circuit-voltage" type="number" min="200" max="250" step="1" value="230" /></label>
               <label>Power factor<input id="circuit-pf" type="number" min="0.5" max="1" step="0.01" value="0.9" /></label>
               <label>Main one-way route (m)<input id="circuit-main-length" type="number" min="1" max="500" step="1" value="15" /></label>
+              <label>Ampacity correction factor<input id="circuit-derating" type="number" min="0.01" max="1" step="0.05" value="1" /></label>
             </div>
-            <p class="panel-help circuit-source">Reference: <a href="https://aparwiresandcables.com/resources/house-wire-current-rating-chart/" target="_blank" rel="noopener noreferrer">APAR copper house-wire ampacity chart</a> for PVC-insulated wire in conduit near 40°C.</p>
+            <p class="panel-help circuit-source">Use a correction factor from the cable maker or electrician for the actual installation. Reference only: <a href="https://aparwiresandcables.com/resources/house-wire-current-rating-chart/" target="_blank" rel="noopener noreferrer">APAR copper house-wire ampacity chart</a> for PVC-insulated wire in conduit near 40°C.</p>
           </div>
 
           <div id="appliance-card" class="panel appliance-panel">
@@ -146,24 +147,40 @@
           </div>
 
           <div id="rate-card" class="panel rate-panel hidden">
-            <div class="panel-heading"><div><span class="panel-step">03</span><h2>Electricity rate</h2></div><span class="panel-caption">Use the rate shown on your bill</span></div>
+            <div class="panel-heading"><div><span class="panel-step">03</span><h2>Tariff details</h2></div><span class="panel-caption">Use values from your latest bill or tariff order</span></div>
             <div class="form-grid rate-grid">
-              <label>Rate shown as<select id="rate-basis"><option value="unit">₹ per unit</option><option value="kwh">₹ per kWh</option></select></label>
-              <label>Rate amount<input id="rate-value" type="number" min="0" step="0.01" value="0" placeholder="e.g. 6.50" /></label>
+              <label>Energy charge model<select id="rate-mode"><option value="flat">One flat rate</option><option value="slabs">Cumulative unit slabs</option></select></label>
               <label>Billing days<input id="billing-days" type="number" min="1" max="31" value="30" /></label>
             </div>
-            <p class="panel-help rate-note">1 electricity unit equals 1 kWh. The selected wording changes the label; both use the same calculation.</p>
+            <div id="flat-rate-fields" class="form-grid flat-rate-fields">
+              <label>Rate shown as<select id="rate-basis"><option value="unit">₹ per unit</option><option value="kwh">₹ per kWh</option></select></label>
+              <label>Flat rate amount<input id="rate-value" type="number" min="0" step="0.01" value="" placeholder="e.g. 6.50" /></label>
+            </div>
+            <div id="slab-rate-fields" class="hidden">
+              <p class="panel-help">Enter cumulative billing blocks from your schedule. Leave the final “Units up to” blank so the last rate covers remaining units.</p>
+              <div class="tariff-slab-table">
+                <div class="tariff-slab-head"><span>UNITS UP TO</span><span>RATE (₹ / UNIT)</span><span></span></div>
+                <div id="tariff-slab-rows"></div>
+              </div>
+              <button id="add-tariff-slab" class="add-button tariff-add-button" type="button"><span>＋</span> Add slab</button>
+            </div>
+            <div class="form-grid bill-extra-grid">
+              <label>Fixed charge from your bill (₹, optional)<input id="fixed-charge-override" type="number" min="0" step="0.01" placeholder="Leave blank for indicative estimate" /></label>
+              <label>Other monthly charges (₹)<input id="other-charges" type="number" min="0" step="0.01" value="0" /></label>
+            </div>
+            <p class="panel-help rate-note">One electricity unit is 1 kWh. The CEA March 2026 data is a reference snapshot; utility schedules, subsidies and consumer categories can differ or change. Fixed-charge estimates are indicative. <a id="tariff-source-link" href="https://cea.nic.in/fs___a/tariff-and-duty-of-electricity-supply-in-india-march-2026/?lang=en" target="_blank" rel="noopener noreferrer">Open the CEA report</a>.</p>
           </div>
 
           <div id="action-row" class="action-row"><span id="estimate-note" class="estimate-note"><span class="live-dot"></span> Estimate updates from the details you enter</span><button id="calculate-button" class="primary-button">Calculate load <span>→</span></button></div>
 
           <div id="bill-summary" class="panel bill-summary hidden">
             <div class="panel-heading"><div><span class="panel-step">04</span><h2>Monthly estimate</h2></div><span class="panel-caption" id="tariff-rule"></span></div>
-            <div class="bill-total-row"><div><span class="result-label">ESTIMATED MONTHLY BILL</span><strong id="estimated-bill">₹0.00</strong><span class="result-help">Energy charge plus estimated fixed charge</span></div><div class="bill-breakdown"><div><span>Monthly energy</span><strong id="monthly-energy">0.00 kWh</strong></div><div><span>Energy charge</span><strong id="energy-charge">₹0.00</strong></div><div><span>Estimated fixed charge</span><strong id="fixed-charge">₹0.00</strong></div></div></div>
+            <div class="bill-total-row"><div><span class="result-label">ESTIMATED MONTHLY BILL</span><strong id="estimated-bill">₹0.00</strong><span class="result-help">Energy + fixed + entered other charges</span></div><div class="bill-breakdown"><div><span>Monthly energy</span><strong id="monthly-energy">0.00 kWh</strong></div><div><span>Energy charge</span><strong id="energy-charge">₹0.00</strong></div><div><span>Fixed charge</span><strong id="fixed-charge">₹0.00</strong></div><div><span>Other charges entered</span><strong id="other-charges-result">₹0.00</strong></div></div></div>
+            <div id="slab-breakdown" class="slab-breakdown hidden"></div>
           </div>
 
           <div id="status-message" class="status-message hidden" role="status"></div>
-          <p id="disclaimer" class="disclaimer hidden">Planning estimate only. Appliance ratings, simultaneous use, local tariff rules, taxes, subsidies, and utility-approved connection sizes can change the final values.</p>
+          <p id="disclaimer" class="disclaimer hidden">This estimate applies the rate schedule and optional charges you enter. It does not automatically calculate every current utility tariff, subsidy, tax, duty, fuel adjustment or rebate. Confirm the final bill with your distributor.</p>
           <div id="circuit-results" class="panel circuit-results hidden">
             <div class="panel-heading"><div><span class="panel-step">03</span><h2>Whole-house main supply</h2></div></div>
             <p id="circuit-total-load" class="panel-help"></p>
@@ -171,12 +188,12 @@
               <article class="result-card"><span class="result-label">MAIN DESIGN CURRENT</span><strong id="circuit-current">— <small>A</small></strong><span class="result-help">All listed loads together</span></article>
               <article class="result-card featured-result"><span class="result-label">MAIN MCB CANDIDATE</span><strong id="circuit-mcb">— <small>A</small></strong><span class="result-help">Nominal rating candidate</span></article>
               <article class="result-card"><span class="result-label">MAIN WIRE REFERENCE</span><strong id="circuit-wire">— <small>mm²</small></strong><span class="result-help" id="circuit-ampacity">Reference ampacity not available</span></article>
-              <article class="result-card"><span class="result-label">MAIN FUSE CANDIDATE</span><strong id="circuit-fuse">— <small>A</small></strong><span class="result-help">Coordination not checked</span></article>
-              <article class="result-card"><span class="result-label">MAIN VOLTAGE DROP</span><strong id="circuit-drop">— <small>%</small></strong><span class="result-help">Approximate at 20°C copper resistivity</span></article>
+              <article class="result-card"><span class="result-label">UPSTREAM FUSE</span><strong id="circuit-fuse">Not assessed</strong><span class="result-help">Needs protection coordination study</span></article>
+              <article class="result-card"><span class="result-label">MAIN VOLTAGE DROP</span><strong id="circuit-drop">— <small>%</small></strong><span class="result-help">Upper-bound route approximation</span></article>
             </div>
             <div class="panel-heading branch-results-heading"><div><span class="panel-step">04</span><h2>Branch recommendations</h2></div><button id="download-wiring-pdf" class="add-button pdf-download-button" type="button">↓ Download PDF</button></div>
             <div class="circuit-table-wrap"><div class="branch-result-head"><span>ROOM / CIRCUIT</span><span>LOAD</span><span>CURRENT</span><span>MCB</span><span>WIRE</span><span>DROP</span></div><div id="circuit-branch-results" class="branch-results"></div></div>
-            <p class="circuit-warning" id="circuit-warning">Preliminary worksheet only. Verify cable derating, voltage drop, fault protection, starting current, and local code requirements before installation.</p>
+            <p class="circuit-warning" id="circuit-warning">Preliminary planning worksheet only. It does not assess fault current, breaker breaking capacity, trip curves, selectivity, earthing, or complete cable installation conditions. Have a licensed electrician verify the design against current local rules before installation.</p>
           </div>
         </section>
         <section id="diagram-view" class="view diagram-view hidden">
@@ -209,7 +226,7 @@
               <button id="diagram-clear" class="add-button" type="button">Clear drawing</button>
               <button id="diagram-save" class="add-button" type="button">Save design</button>
               <button id="diagram-download" class="add-button" type="button">Download SVG ↓</button>
-              <button id="design-report" class="primary-button diagram-download" type="button">Print design report <span>↓</span></button>
+              <button id="design-report" class="primary-button diagram-download" type="button">Download design report <span>↓</span></button>
             </div>
             <p id="diagram-status" class="diagram-status" role="status">Place symbols on the canvas. To draw a routed wire, click Connect wire, a start symbol, any bend points, then the destination symbol.</p>
           </div>

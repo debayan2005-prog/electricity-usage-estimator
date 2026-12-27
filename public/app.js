@@ -21,6 +21,7 @@ let diagramHistory = [];
 let diagramHistoryIndex = -1;
 let restoringDiagramHistory = false;
 let lastCircuitEstimate = null;
+let lastCircuitPayload = null;
 
 function makeSelect(options, value) {
   const select = document.createElement('select');
@@ -52,6 +53,39 @@ function makeLabel(text, control) {
   label.append(document.createTextNode(text));
   label.append(control);
   return label;
+}
+
+function addTariffSlabRow(upperUnits = '', rate = '') {
+  const row = document.createElement('div');
+  row.className = 'tariff-slab-row';
+  const upper = makeInput('number', upperUnits, { min: '0.01', max: '1000000', step: '0.01', placeholder: 'No limit' });
+  const amount = makeInput('number', rate, { min: '0', max: '100000', step: '0.01', placeholder: 'e.g. 5.20' });
+  const remove = document.createElement('button');
+  remove.className = 'remove-row';
+  remove.type = 'button';
+  remove.setAttribute('aria-label', 'Remove tariff slab');
+  remove.textContent = '×';
+  remove.addEventListener('click', () => {
+    if ($('#tariff-slab-rows').children.length > 1) row.remove();
+  });
+  row.append(upper, amount, remove);
+  $('#tariff-slab-rows').append(row);
+}
+
+function syncTariffMode() {
+  const slabs = $('#rate-mode').value === 'slabs';
+  $('#flat-rate-fields').classList.toggle('hidden', slabs);
+  $('#slab-rate-fields').classList.toggle('hidden', !slabs);
+}
+
+function readTariffSlabs() {
+  return [...$('#tariff-slab-rows').querySelectorAll('.tariff-slab-row')].map((row) => {
+    const [upper, rate] = row.querySelectorAll('input');
+    return {
+      upper_units: upper.value.trim() === '' ? null : Number(upper.value),
+      rate_rupees_per_unit: Number(rate.value),
+    };
+  });
 }
 
 function addApplianceRow(defaultName = 'Fan') {
@@ -552,9 +586,10 @@ function initializeDiagramEditor() {
     anchor.download = 'wattwise-household-wiring-diagram.svg';
     anchor.click();
     window.setTimeout(() => URL.revokeObjectURL(file), 1000);
+    setDiagramStatus('SVG diagram downloaded.');
   });
   $('#diagram-save').addEventListener('click', persistDiagram);
-  $('#design-report').addEventListener('click', printDesignReport);
+  $('#design-report').addEventListener('click', downloadDesignReport);
   $('#diagram-label').value = nextDiagramLabel($('#diagram-symbol').value);
   document.addEventListener('keydown', (event) => {
     if (currentView !== 'diagram') return;
@@ -598,20 +633,22 @@ function initializeDiagramEditor() {
   }
 }
 
-function printDesignReport() {
-  const printWindow = window.open('', '_blank');
-  if (!printWindow) {
-    setDiagramStatus('Allow this page to open a report window, then choose Print or Save as PDF.');
-    return;
-  }
+function downloadDesignReport() {
   const svg = new XMLSerializer().serializeToString($('#diagram-canvas'));
-  const estimate = lastCircuitEstimate;
+  const currentPayload = getCircuitPayload();
+  const estimateIsCurrent = lastCircuitPayload && JSON.stringify(lastCircuitPayload) === JSON.stringify(currentPayload);
+  const estimate = estimateIsCurrent ? lastCircuitEstimate : null;
   const branchRows = estimate?.branches?.map((branch) => `<tr><td>${escapeHtml(branch.room)} — ${escapeHtml(branch.circuit_name)}<br><small>${escapeHtml(branch.elements_summary)}</small></td><td>${branch.load_w} W</td><td>${branch.design_current_a} A</td><td>${branch.mcb_rating_a == null ? 'Not covered' : branch.mcb_rating_a + ' A'}</td><td>${branch.cable_size_mm2 == null ? 'Not covered' : branch.cable_size_mm2 + ' mm²'}</td><td>${branch.estimated_voltage_drop_percent == null ? '—' : branch.estimated_voltage_drop_percent + '%'}</td></tr>`).join('') || '<tr><td colspan="6">Run the circuit worksheet to add sizing results.</td></tr>';
   const main = estimate?.main;
-  const mainText = main ? `Main: ${main.design_current_a} A · MCB ${main.mcb_rating_a ?? 'not covered'} A · wire ${main.cable_size_mm2 ?? 'not covered'} mm² · fuse ${main.fuse_rating_a ?? 'not covered'} A` : 'Main supply sizing: run the Circuit worksheet to calculate.';
-  printWindow.document.open();
-  printWindow.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Wattwise household design report</title><style>body{font:14px Arial,sans-serif;color:#18283d;margin:28px}h1{font-size:24px}p{line-height:1.5}.summary{padding:12px;background:#f3f6fb;border-radius:8px}table{border-collapse:collapse;width:100%;margin:18px 0}th,td{border:1px solid #d9e0e9;padding:8px;text-align:left;font-size:11px}th{background:#eef3fc}svg{width:100%;height:auto;border:1px solid #d9e0e9}.warning{font-size:11px;color:#735c26}@media print{body{margin:12mm}button{display:none}}</style></head><body><h1>Wattwise | Household wiring plan</h1><p>Conceptual household plan and preliminary sizing summary.</p><div class="summary"><b>Whole-house sizing</b><br>${escapeHtml(mainText)}<br>Total connected load: ${estimate ? estimate.total_connected_load_w + ' W (' + estimate.total_connected_load_kw + ' kW)' : 'not calculated'}</div><h2>Branch circuit recommendations</h2><table><thead><tr><th>Room / circuit</th><th>Load</th><th>Current</th><th>MCB candidate</th><th>Wire reference</th><th>Voltage drop</th></tr></thead><tbody>${branchRows}</tbody></table><h2>Wiring diagram</h2>${svg}<p class="warning">Planning estimate only. This is not an installation specification. A qualified electrician must verify conductor selection, derating, fault protection, earthing, coordination and applicable local requirements.</p><script>window.addEventListener('load',()=>window.print())<\/script></body></html>`);
-  printWindow.document.close();
+  const mainText = main ? `Main: ${main.design_current_a} A · MCB candidate ${main.mcb_rating_a ?? 'not covered'} A · wire reference ${main.cable_size_mm2 ?? 'not covered'} mm² · upstream fuse not assessed` : 'Main supply sizing: run the Circuit worksheet to calculate.';
+  const report = `<!doctype html><html><head><meta charset="utf-8"><title>Wattwise household design report</title><style>body{font:14px Arial,sans-serif;color:#18283d;margin:28px}h1{font-size:24px}p{line-height:1.5}.summary{padding:12px;background:#f3f6fb;border-radius:8px}table{border-collapse:collapse;width:100%;margin:18px 0}th,td{border:1px solid #d9e0e9;padding:8px;text-align:left;font-size:11px}th{background:#eef3fc}svg{width:100%;height:auto;border:1px solid #d9e0e9}.warning{font-size:11px;color:#735c26}.print-button{padding:10px 14px;background:#3569e8;color:#fff;border:0;border-radius:6px;font-weight:700;cursor:pointer}@media print{body{margin:12mm}.print-button{display:none}}</style></head><body><button class="print-button" onclick="window.print()">Print / Save as PDF</button><h1>Wattwise | Household wiring plan</h1><p>Conceptual household plan and preliminary sizing summary.</p><div class="summary"><b>Whole-house sizing</b><br>${escapeHtml(mainText)}<br>Total connected load: ${estimate ? estimate.total_connected_load_w + ' W (' + estimate.total_connected_load_kw + ' kW)' : 'not calculated'}</div><h2>Branch circuit recommendations</h2><table><thead><tr><th>Room / circuit</th><th>Load</th><th>Current</th><th>MCB candidate</th><th>Wire reference</th><th>Voltage drop</th></tr></thead><tbody>${branchRows}</tbody></table><h2>Wiring diagram</h2>${svg}<p class="warning">Planning estimate only. This is not an installation specification. A qualified electrician must verify conductor selection, derating, fault protection, earthing, coordination and applicable local requirements.</p></body></html>`;
+  const file = URL.createObjectURL(new Blob([report], { type: 'text/html;charset=utf-8' }));
+  const anchor = document.createElement('a');
+  anchor.href = file;
+  anchor.download = 'wattwise-household-design-report.html';
+  anchor.click();
+  window.setTimeout(() => URL.revokeObjectURL(file), 1000);
+  setDiagramStatus('Design report downloaded. Open it and choose Print / Save as PDF.');
 }
 
 function escapeHtml(value) {
@@ -686,13 +723,17 @@ function getCircuitPayload() {
     voltage_v: Number($('#circuit-voltage').value),
     power_factor: Number($('#circuit-pf').value),
     main_route_length_m: Number($('#circuit-main-length').value),
+    ampacity_correction_factor: Number($('#circuit-derating').value),
   };
 }
 
 function validCircuitPayload(payload) {
   return payload.elements.length > 0 && payload.elements.every((element) =>
-    element.room.length > 0 && element.circuit_name.length > 0 && element.watts >= 1 && element.route_length_m >= 1 && element.quantity >= 1
-  );
+      element.room.length > 0 && element.circuit_name.length > 0 && element.watts >= 1 && element.route_length_m >= 1 && element.quantity >= 1
+  ) && payload.voltage_v >= 200 && payload.voltage_v <= 250
+    && payload.power_factor >= 0.5 && payload.power_factor <= 1
+    && payload.main_route_length_m >= 1 && payload.main_route_length_m <= 500
+    && payload.ampacity_correction_factor > 0 && payload.ampacity_correction_factor <= 1;
 }
 
 async function calculate() {
@@ -700,7 +741,7 @@ async function calculate() {
   if (currentView === 'circuits') {
     const payload = getCircuitPayload();
     if (!validCircuitPayload(payload)) {
-      setStatus('Enter a room, circuit name, wattage, and branch route length for every element.', true);
+      setStatus('Check every room, circuit, wattage and route, plus voltage (200–250 V), power factor (0.5–1), and correction factor (>0–1).', true);
       return;
     }
     try {
@@ -711,13 +752,14 @@ async function calculate() {
       if (!response.ok) throw new Error(result.detail || 'Could not size this circuit.');
       const main = result.main;
       lastCircuitEstimate = result;
+      lastCircuitPayload = JSON.parse(JSON.stringify(payload));
       $('#circuit-total-load').textContent = `Total connected load: ${result.total_connected_load_w.toLocaleString('en-IN')} W (${result.total_connected_load_kw.toFixed(2)} kW)`;
       $('#circuit-current').innerHTML = `${main.design_current_a.toFixed(2)} <small>A</small>`;
       $('#circuit-mcb').innerHTML = main.mcb_rating_a === null ? '— <small>A</small>' : `${main.mcb_rating_a} <small>A</small>`;
       $('#circuit-wire').innerHTML = main.cable_size_mm2 === null ? 'Not covered <small></small>' : `${main.cable_size_mm2} <small>mm²</small>`;
       $('#circuit-ampacity').textContent = main.cable_reference_ampacity_a === null
-        ? 'Outside reference table' : `Reference ampacity: ${main.cable_reference_ampacity_a} A`;
-      $('#circuit-fuse').innerHTML = main.fuse_rating_a === null ? '— <small>A</small>' : `${main.fuse_rating_a} <small>A</small>`;
+        ? 'Outside reference table' : `Base ${main.cable_reference_ampacity_a} A · adjusted ${main.cable_derated_ampacity_a} A`;
+      $('#circuit-fuse').textContent = 'Not assessed';
       $('#circuit-drop').innerHTML = main.estimated_voltage_drop_percent === null
         ? '— <small>%</small>' : `${main.estimated_voltage_drop_percent.toFixed(2)} <small>%</small>`;
       const branchContainer = $('#circuit-branch-results');
@@ -759,8 +801,42 @@ async function calculate() {
     payload.company = $('#company-select').value;
     payload.area = $('#area-select').value;
     payload.phase = $('#phase-select').value;
-    payload.rate = Number($('#rate-value').value || 0);
+    if ($('#rate-mode').value === 'slabs') {
+      const slabs = readTariffSlabs();
+      if ([...$('#tariff-slab-rows').querySelectorAll('.tariff-slab-row')].some((row) => !row.querySelectorAll('input')[1].value.trim())
+        || slabs.some((slab) => !Number.isFinite(slab.rate_rupees_per_unit) || slab.rate_rupees_per_unit < 0 || slab.rate_rupees_per_unit > 100000)
+        || slabs.some((slab) => slab.upper_units !== null && (!Number.isFinite(slab.upper_units) || slab.upper_units <= 0 || slab.upper_units > 1000000))
+        || slabs.slice(0, -1).some((slab) => slab.upper_units === null)
+        || slabs[slabs.length - 1].upper_units !== null
+        || slabs.some((slab, index) => index > 0 && slab.upper_units !== null && slab.upper_units <= (slabs[index - 1].upper_units ?? 0))) {
+        setStatus('Enter a rate in every slab, use increasing unit limits, and leave only the final limit blank.', true);
+        return;
+      }
+      payload.tariff_slabs = slabs;
+    } else {
+      const rate = Number($('#rate-value').value);
+      if (!$('#rate-value').value || !Number.isFinite(rate) || rate < 0 || rate > 100000) {
+        setStatus('Enter the flat rupees-per-unit rate from your bill.', true);
+        return;
+      }
+      payload.rate = rate;
+    }
+    const fixedOverride = $('#fixed-charge-override').value.trim();
+    if (fixedOverride !== '') {
+      payload.fixed_charge_override_rupees = Number(fixedOverride);
+      if (!Number.isFinite(payload.fixed_charge_override_rupees) || payload.fixed_charge_override_rupees < 0) {
+        setStatus('Enter a fixed charge of ₹0 or more, or leave it blank.', true);
+        return;
+      }
+    }
+    payload.other_charges_rupees = Number($('#other-charges').value || 0);
     payload.days_per_month = Number($('#billing-days').value || 30);
+    if (!Number.isFinite(payload.other_charges_rupees) || payload.other_charges_rupees < 0
+      || !Number.isFinite(payload.days_per_month)
+      || payload.days_per_month < 1 || payload.days_per_month > 31) {
+      setStatus('Check other charges and billing days. Charges must be ₹0 or more and billing days must be 1–31.', true);
+      return;
+    }
   }
 
   try {
@@ -780,8 +856,22 @@ async function calculate() {
       $('#monthly-energy').textContent = `${result.monthly_kwh.toFixed(2)} kWh`;
       $('#energy-charge').textContent = `₹${result.energy_charge_rupees.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
       $('#fixed-charge').textContent = `₹${result.fixed_charge_rupees.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+      $('#other-charges-result').textContent = `₹${result.other_charges_rupees.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
       $('#estimated-bill').textContent = `₹${result.estimated_bill_rupees.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-      $('#tariff-rule').textContent = result.fixed_charge_rule;
+      $('#tariff-rule').textContent = `${result.tariff_method} · ${result.fixed_charge_rule} (${result.fixed_charge_source})`;
+      const breakdown = $('#slab-breakdown');
+      breakdown.replaceChildren();
+      if (result.slab_breakdown?.length) {
+        const heading = document.createElement('strong');
+        heading.textContent = 'Energy charge by slab';
+        breakdown.append(heading);
+        for (const slab of result.slab_breakdown) {
+          const line = document.createElement('div');
+          line.textContent = `${slab.from_units}–${slab.to_units ?? 'remaining'} units: ${slab.units_charged} × ₹${slab.rate_rupees_per_unit.toFixed(2)} = ₹${slab.charge_rupees.toFixed(2)}`;
+          breakdown.append(line);
+        }
+        breakdown.classList.remove('hidden');
+      } else breakdown.classList.add('hidden');
       $('#bill-summary').classList.remove('hidden');
     }
     setStatus('Estimate updated. Adjust any appliance details to recalculate.');
@@ -802,6 +892,19 @@ async function initialize() {
     }
     fillCompanyOptions();
     stateSelect.addEventListener('change', fillCompanyOptions);
+    addTariffSlabRow(100, '');
+    addTariffSlabRow(200, '');
+    addTariffSlabRow('', '');
+    $('#rate-mode').addEventListener('change', syncTariffMode);
+    $('#add-tariff-slab').addEventListener('click', () => {
+      const rows = $('#tariff-slab-rows');
+      const last = rows.lastElementChild;
+      if (last) {
+        const finalLimit = last.querySelector('input');
+        if (!finalLimit.value) finalLimit.value = String((Number(rows.children[rows.children.length - 2]?.querySelector('input')?.value) || 0) + 100);
+      }
+      addTariffSlabRow('', '');
+    });
     addApplianceRow();
     addCircuitElementRow();
     document.querySelectorAll('[data-view]').forEach((button) => {
