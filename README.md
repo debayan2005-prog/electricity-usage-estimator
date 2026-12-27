@@ -43,11 +43,11 @@ The cable ampacity figures refer to APAR's approximate copper house-wire chart f
 ### Draw a household wiring diagram
 
 1. Open **Wiring diagram** from the dashboard.
-2. Choose a symbol and label, select **Place symbol**, then click the canvas as many times as needed to place that symbol repeatedly. Press **Esc** or choose another tool to stop placing.
+2. Choose a symbol. Its label is filled in automatically (for example, **Fan 1**, then **Fan 2**) and remains editable. Select **Place symbol**, then click the canvas as many times as needed to place that symbol repeatedly. Press **Esc** or choose another tool to stop placing.
 3. Select **Connect wire**, click the starting symbol, click the canvas wherever you want each bend, then click the destination symbol. Use **Select / move** to reposition symbols.
 4. Use **Undo** and **Redo** to step through drawing changes, then download the drawing as an SVG file.
 
-The canvas is a conceptual schematic editor. It is not a scaled floor plan or a construction drawing, and it does not validate the electrical design.
+The palette includes lights, ceiling and exhaust fans, switches and regulators, 6 A and 16 A sockets, AC and geyser points, bell components, main switch, MCB, RCCB/ELCB, fuse, meter, distribution board, inverter/UPS, changeover switch, junction box, earth terminal, and neutral link. Labels are numbered automatically by symbol type and can be edited. The canvas is a conceptual schematic editor. It is not a scaled floor plan or a construction drawing, and it does not validate the electrical design.
 
 ## How the estimates work
 

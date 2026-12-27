@@ -248,6 +248,22 @@ function svgElement(name, attributes = {}) {
   return element;
 }
 
+const diagramSymbolNames = {
+  light: 'Light', fan: 'Fan', exhaust_fan: 'Exhaust fan', switch: 'Switch', regulator: 'Fan regulator',
+  socket6: '6A socket', socket16: '16A socket', ac_point: 'AC point', geyser: 'Geyser point',
+  bell_push: 'Bell push', bell: 'Bell', main_switch: 'Main switch', mcb: 'MCB', rccb: 'RCCB',
+  fuse: 'Fuse', meter: 'Energy meter', db: 'Distribution board', inverter: 'Inverter',
+  changeover: 'Changeover switch', junction: 'Junction box', earth: 'Earth terminal', neutral: 'Neutral link',
+};
+
+function nextDiagramLabel(symbol) {
+  const base = diagramSymbolNames[symbol] || 'Component';
+  const used = [...diagramComponents.values()].filter((item) => item.symbol === symbol).map((item) => item.label);
+  let suffix = used.length + 1;
+  while (used.includes(`${base} ${suffix}`)) suffix += 1;
+  return `${base} ${suffix}`;
+}
+
 function makeDiagramNode(symbol, x, y, label, restoredId = null) {
   const id = restoredId || `diagram-node-${diagramSequence++}`;
   const node = svgElement('g', { class: 'diagram-node', transform: `translate(${x} ${y})`, 'data-id': id, tabindex: '0' });
@@ -256,29 +272,44 @@ function makeDiagramNode(symbol, x, y, label, restoredId = null) {
   if (symbol === 'light') {
     addShape('circle', { cx: '0', cy: '0', r: '18' });
     addMark('path', { d: 'M-10 -10 L10 10 M10 -10 L-10 10', class: 'diagram-mark' });
-  } else if (symbol === 'fan') {
+  } else if (symbol === 'fan' || symbol === 'exhaust_fan') {
     addShape('circle', { cx: '0', cy: '0', r: '19' });
     addMark('circle', { cx: '0', cy: '0', r: '3', class: 'diagram-mark-fill' });
     addMark('path', { d: 'M0 -3 C-8 -20 -2 -21 2 -18 C6 -14 2 -7 0 -3 M3 1 C21 -3 20 4 16 7 C11 10 5 4 3 1 M-2 2 C-13 15 -18 10 -16 5 C-13 0 -5 1 -2 2', class: 'diagram-mark' });
   } else if (symbol === 'switch') {
     addShape('rect', { x: '-22', y: '-14', width: '44', height: '28', rx: '5' });
     addMark('path', { d: 'M-12 4 L8 -7 M10 -7 L13 -7', class: 'diagram-mark' });
-  } else if (symbol === 'socket') {
+  } else if (symbol === 'socket6' || symbol === 'socket16') {
     addShape('circle', { cx: '0', cy: '0', r: '19' });
     addMark('path', { d: 'M-6 -5 L-6 2 M6 -5 L6 2 M-4 9 L4 9', class: 'diagram-mark' });
-  } else if (symbol === 'mcb') {
-    addShape('rect', { x: '-28', y: '-18', width: '56', height: '36', rx: '5' });
-    const text = svgElement('text', { x: '0', y: '4', 'text-anchor': 'middle', class: 'diagram-symbol-text' });
-    text.textContent = 'MCB';
+    const text = svgElement('text', { x: '0', y: '30', 'text-anchor': 'middle', class: 'diagram-small-text' });
+    text.textContent = symbol === 'socket6' ? '6A' : '16A';
     node.append(text);
-  } else if (symbol === 'db') {
-    addShape('rect', { x: '-35', y: '-22', width: '70', height: '44', rx: '6' });
+  } else if (symbol === 'mcb' || symbol === 'rccb' || symbol === 'fuse' || symbol === 'meter' || symbol === 'db' || symbol === 'regulator' || symbol === 'ac_point' || symbol === 'geyser' || symbol === 'inverter' || symbol === 'changeover' || symbol === 'main_switch' || symbol === 'bell') {
+    const boxText = {
+      mcb: 'MCB', rccb: 'RCCB', fuse: 'FUSE', meter: 'METER', db: 'DB', regulator: 'REG',
+      ac_point: 'AC', geyser: 'GEYSER', inverter: 'UPS', changeover: 'CO', main_switch: 'DP', bell: 'BELL',
+    }[symbol];
+    const width = boxText.length > 4 ? 70 : 56;
+    addShape('rect', { x: String(-width / 2), y: '-18', width: String(width), height: '36', rx: '5' });
     const text = svgElement('text', { x: '0', y: '4', 'text-anchor': 'middle', class: 'diagram-symbol-text' });
-    text.textContent = 'DB';
+    text.textContent = boxText;
     node.append(text);
-  } else {
-    addShape('circle', { cx: '0', cy: '0', r: '7' });
-    addMark('circle', { cx: '0', cy: '0', r: '3', class: 'diagram-mark-fill' });
+  } else if (symbol === 'bell_push') {
+    addShape('rect', { x: '-22', y: '-14', width: '44', height: '28', rx: '5' });
+    const text = svgElement('text', { x: '0', y: '4', 'text-anchor': 'middle', class: 'diagram-symbol-text' });
+    text.textContent = 'BP';
+    node.append(text);
+  } else if (symbol === 'earth') {
+    addShape('path', { d: 'M0 -19 L0 3 M-14 3 L14 3 M-9 9 L9 9 M-4 15 L4 15' });
+  } else if (symbol === 'neutral') {
+    addShape('rect', { x: '-24', y: '-13', width: '48', height: '26', rx: '4' });
+    const text = svgElement('text', { x: '0', y: '4', 'text-anchor': 'middle', class: 'diagram-symbol-text' });
+    text.textContent = 'N';
+    node.append(text);
+  } else if (symbol === 'junction') {
+    addShape('circle', { cx: '0', cy: '0', r: '8' });
+    addMark('circle', { cx: '0', cy: '0', r: '4', class: 'diagram-mark-fill' });
   }
   const labelText = svgElement('text', { x: '0', y: '38', 'text-anchor': 'middle', class: 'diagram-node-label' });
   labelText.textContent = label || symbol;
@@ -358,6 +389,7 @@ function restoreDiagramSnapshot(snapshot) {
   diagramDragging = null;
   restoringDiagramHistory = false;
   setDiagramMode('select');
+  $('#diagram-label').value = nextDiagramLabel($('#diagram-symbol').value);
   updateDiagramHistoryButtons();
 }
 
@@ -416,8 +448,10 @@ function initializeDiagramEditor() {
     }
     if (diagramMode !== 'place' || event.target.closest('.diagram-node')) return;
     const point = diagramPoint(event);
-    makeDiagramNode($('#diagram-symbol').value, point.x, point.y, $('#diagram-label').value.trim());
+    const symbol = $('#diagram-symbol').value;
+    makeDiagramNode(symbol, point.x, point.y, $('#diagram-label').value.trim() || nextDiagramLabel(symbol));
     saveDiagramHistory();
+    $('#diagram-label').value = nextDiagramLabel(symbol);
     setDiagramStatus('Symbol placed. Click again to place another; press Esc or choose another tool to stop.');
   });
   canvas.addEventListener('pointerdown', (event) => {
@@ -476,6 +510,9 @@ function initializeDiagramEditor() {
     diagramDragging = null;
   });
   $('#diagram-place').addEventListener('click', () => setDiagramMode('place'));
+  $('#diagram-symbol').addEventListener('change', (event) => {
+    $('#diagram-label').value = nextDiagramLabel(event.target.value);
+  });
   $('#diagram-wire').addEventListener('click', () => setDiagramMode('wire'));
   $('#diagram-select').addEventListener('click', () => setDiagramMode('select'));
   $('#diagram-undo').addEventListener('click', undoDiagramChange);
@@ -487,6 +524,7 @@ function initializeDiagramEditor() {
     diagramSelectedId = null;
     $('#diagram-nodes').replaceChildren();
     $('#diagram-wires').replaceChildren();
+    $('#diagram-label').value = nextDiagramLabel($('#diagram-symbol').value);
     saveDiagramHistory();
     setDiagramMode('select');
     setDiagramStatus('Drawing cleared.');
@@ -500,6 +538,7 @@ function initializeDiagramEditor() {
     anchor.click();
     window.setTimeout(() => URL.revokeObjectURL(file), 1000);
   });
+  $('#diagram-label').value = nextDiagramLabel($('#diagram-symbol').value);
   document.addEventListener('keydown', (event) => {
     if (currentView !== 'diagram') return;
     if (event.key === 'Escape') {
