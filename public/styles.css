@@ -32,3 +32,4 @@
 @media(max-width:760px){.diagram-toolbar{align-items:stretch}.diagram-toolbar label{flex:1 1 135px}.diagram-toolbar .add-button,.diagram-toolbar .primary-button{flex:1 1 135px}.diagram-canvas-wrap svg{min-width:660px}}
 .diagram-toolbar .add-button:disabled{opacity:.48;cursor:not-allowed;background:#f7f8fa;color:#9aa4b2}
 .diagram-toolbar .add-button.toolbar-active{border-color:#b7c8f6;background:#edf2ff;color:#355fca}
+.diagram-wire{stroke-linejoin:round}.diagram-wire-draft{stroke-dasharray:6 5;opacity:.72}

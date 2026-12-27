@@ -198,14 +198,14 @@
               <button id="diagram-clear" class="add-button" type="button">Clear drawing</button>
               <button id="diagram-download" class="primary-button diagram-download" type="button">Download SVG <span>↓</span></button>
             </div>
-            <p id="diagram-status" class="diagram-status" role="status">Select “Place symbol” and click an open spot on the drawing area.</p>
+            <p id="diagram-status" class="diagram-status" role="status">Place symbols on the canvas. To draw a routed wire, click Connect wire, a start symbol, any bend points, then the destination symbol.</p>
           </div>
           <div class="panel diagram-canvas-panel">
             <div class="diagram-canvas-wrap">
               <svg id="diagram-canvas" viewBox="0 0 960 560" role="img" aria-label="Household wiring diagram canvas">
                 <defs>
                   <pattern id="diagram-grid-pattern" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M 20 0 L 0 0 0 20" fill="none" stroke="#edf1f6" stroke-width="1"/></pattern>
-                  <style>.diagram-wire{stroke:#4d70c8;stroke-width:3;fill:none;stroke-linecap:round}.diagram-node-shape{fill:#fff;stroke:#4969b2;stroke-width:2.4}.diagram-mark{fill:none;stroke:#4969b2;stroke-width:2.2;stroke-linecap:round}.diagram-mark-fill{fill:#4969b2;stroke:none}.diagram-symbol-text{fill:#4969b2;font:700 12px 'DM Sans',Arial,sans-serif}.diagram-node-label{fill:#536175;font:600 12px 'DM Sans',Arial,sans-serif}.diagram-selected .diagram-node-shape{stroke:#18a47b;stroke-width:3}.diagram-wire-start .diagram-node-shape{stroke:#e9a938;stroke-width:3}</style>
+                  <style>.diagram-wire{stroke:#4d70c8;stroke-width:3;fill:none;stroke-linecap:round;stroke-linejoin:round}.diagram-wire-draft{stroke-dasharray:6 5;opacity:.72}.diagram-node-shape{fill:#fff;stroke:#4969b2;stroke-width:2.4}.diagram-mark{fill:none;stroke:#4969b2;stroke-width:2.2;stroke-linecap:round}.diagram-mark-fill{fill:#4969b2;stroke:none}.diagram-symbol-text{fill:#4969b2;font:700 12px 'DM Sans',Arial,sans-serif}.diagram-node-label{fill:#536175;font:600 12px 'DM Sans',Arial,sans-serif}.diagram-selected .diagram-node-shape{stroke:#18a47b;stroke-width:3}.diagram-wire-start .diagram-node-shape{stroke:#e9a938;stroke-width:3}</style>
                 </defs>
                 <rect id="diagram-grid" x="0" y="0" width="960" height="560" fill="url(#diagram-grid-pattern)" />
                 <g id="diagram-wires"></g>

@@ -15,6 +15,7 @@ let diagramSequence = 0;
 let diagramMode = 'select';
 let diagramSelectedId = null;
 let diagramWireStartId = null;
+let diagramWireDraft = null;
 let diagramDragging = null;
 let diagramHistory = [];
 let diagramHistoryIndex = -1;
@@ -221,6 +222,8 @@ function setDiagramStatus(message) {
 
 function setDiagramMode(mode) {
   diagramMode = mode;
+  if (diagramWireDraft) diagramWireDraft.line.remove();
+  diagramWireDraft = null;
   diagramWireStartId = null;
   document.querySelectorAll('.diagram-node').forEach((node) => node.classList.remove('diagram-wire-start'));
   $('#diagram-place').classList.toggle('toolbar-active', mode === 'place');
@@ -296,10 +299,17 @@ function updateDiagramWires() {
     const from = diagramComponents.get(connection.from);
     const to = diagramComponents.get(connection.to);
     if (!from || !to) continue;
-    connection.line.setAttribute('x1', from.x);
-    connection.line.setAttribute('y1', from.y);
-    connection.line.setAttribute('x2', to.x);
-    connection.line.setAttribute('y2', to.y);
+    const points = [{ x: from.x, y: from.y }, ...(connection.via || []), { x: to.x, y: to.y }];
+    connection.line.setAttribute('points', points.map((point) => `${point.x},${point.y}`).join(' '));
+  }
+  if (diagramWireDraft) {
+    const from = diagramComponents.get(diagramWireDraft.from);
+    if (from) {
+      const points = [{ x: from.x, y: from.y }, ...diagramWireDraft.via];
+      if (diagramWireDraft.preview) points.push(diagramWireDraft.preview);
+      if (points.length === 1) points.push(points[0]);
+      diagramWireDraft.line.setAttribute('points', points.map((point) => `${point.x},${point.y}`).join(' '));
+    }
   }
 }
 
@@ -307,7 +317,7 @@ function diagramSnapshot() {
   return JSON.stringify({
     sequence: diagramSequence,
     nodes: [...diagramComponents.values()].map(({ id, x, y, symbol, label }) => ({ id, x, y, symbol, label })),
-    connections: diagramConnections.map(({ from, to }) => ({ from, to })),
+    connections: diagramConnections.map(({ from, to, via }) => ({ from, to, via })),
   });
 }
 
@@ -340,9 +350,9 @@ function restoreDiagramSnapshot(snapshot) {
   diagramSelectedId = null;
   document.querySelectorAll('.diagram-node').forEach((node) => node.classList.remove('diagram-selected', 'diagram-wire-start'));
   for (const edge of state.connections) {
-    const line = svgElement('line', { class: 'diagram-wire' });
+    const line = svgElement('polyline', { class: 'diagram-wire' });
     $('#diagram-wires').append(line);
-    diagramConnections.push({ from: edge.from, to: edge.to, line });
+    diagramConnections.push({ from: edge.from, to: edge.to, via: edge.via || [], line });
   }
   updateDiagramWires();
   diagramDragging = null;
@@ -365,13 +375,13 @@ function redoDiagramChange() {
   setDiagramStatus('Redid the diagram change.');
 }
 
-function connectDiagramNodes(firstId, secondId) {
+function connectDiagramNodes(firstId, secondId, via = []) {
   if (firstId === secondId || diagramConnections.some((connection) =>
     (connection.from === firstId && connection.to === secondId) || (connection.from === secondId && connection.to === firstId)
   )) return false;
-  const line = svgElement('line', { class: 'diagram-wire' });
+  const line = svgElement('polyline', { class: 'diagram-wire' });
   $('#diagram-wires').append(line);
-  diagramConnections.push({ from: firstId, to: secondId, line });
+  diagramConnections.push({ from: firstId, to: secondId, via: [...via], line });
   updateDiagramWires();
   return true;
 }
@@ -395,6 +405,15 @@ function removeSelectedDiagramNode() {
 function initializeDiagramEditor() {
   const canvas = $('#diagram-canvas');
   canvas.addEventListener('click', (event) => {
+    if (diagramMode === 'wire' && diagramWireStartId && !event.target.closest('.diagram-node')) {
+      const point = diagramPoint(event);
+      const last = diagramWireDraft?.via.at(-1);
+      if (!last || last.x !== point.x || last.y !== point.y) diagramWireDraft.via.push(point);
+      diagramWireDraft.preview = null;
+      updateDiagramWires();
+      setDiagramStatus(`Bend point ${diagramWireDraft.via.length} added. Click another point or the destination symbol.`);
+      return;
+    }
     if (diagramMode !== 'place' || event.target.closest('.diagram-node')) return;
     const point = diagramPoint(event);
     makeDiagramNode($('#diagram-symbol').value, point.x, point.y, $('#diagram-label').value.trim());
@@ -408,13 +427,20 @@ function initializeDiagramEditor() {
     if (diagramMode === 'wire') {
       if (!diagramWireStartId) {
         diagramWireStartId = id;
+        diagramWireDraft = { from: id, via: [], preview: null, line: svgElement('polyline', { class: 'diagram-wire diagram-wire-draft' }) };
+        $('#diagram-wires').append(diagramWireDraft.line);
+        updateDiagramWires();
         node.classList.add('diagram-wire-start');
-        setDiagramStatus('First symbol selected. Click the symbol to connect to.');
+        setDiagramStatus('Start selected. Click the canvas to add bend points, then click the destination symbol.');
       } else {
-        const added = connectDiagramNodes(diagramWireStartId, id);
+        const via = diagramWireDraft?.via || [];
+        const draftLine = diagramWireDraft?.line;
+        const added = connectDiagramNodes(diagramWireStartId, id, via);
+        draftLine?.remove();
+        diagramWireDraft = null;
         if (added) saveDiagramHistory();
         setDiagramMode('wire');
-        setDiagramStatus('Wire added. Click another pair, or select another tool.');
+        setDiagramStatus(added ? 'Routed wire added. Click a new start symbol to draw another.' : 'That connection already exists. Click a start symbol to draw another wire.');
       }
       event.preventDefault();
       return;
@@ -427,7 +453,13 @@ function initializeDiagramEditor() {
     event.preventDefault();
   });
   canvas.addEventListener('pointermove', (event) => {
-    if (!diagramDragging) return;
+    if (!diagramDragging) {
+      if (diagramWireDraft) {
+        diagramWireDraft.preview = diagramPoint(event);
+        updateDiagramWires();
+      }
+      return;
+    }
     const item = diagramComponents.get(diagramDragging.id);
     if (!item) return;
     const point = diagramPoint(event);
