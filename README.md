@@ -45,7 +45,7 @@ The cable ampacity figures refer to APAR's approximate copper house-wire chart f
 1. Open **Wiring diagram** from the dashboard.
 2. Choose a symbol and label, select **Place symbol**, then click the canvas.
 3. Select **Connect wire** and click two symbols to connect them. Use **Select / move** to reposition symbols.
-4. Download the drawing as an SVG file.
+4. Use **Undo** and **Redo** to step through drawing changes, then download the drawing as an SVG file.
 
 The canvas is a conceptual schematic editor. It is not a scaled floor plan or a construction drawing, and it does not validate the electrical design.
 

@@ -16,6 +16,9 @@ let diagramMode = 'select';
 let diagramSelectedId = null;
 let diagramWireStartId = null;
 let diagramDragging = null;
+let diagramHistory = [];
+let diagramHistoryIndex = -1;
+let restoringDiagramHistory = false;
 
 function makeSelect(options, value) {
   const select = document.createElement('select');
@@ -239,8 +242,8 @@ function svgElement(name, attributes = {}) {
   return element;
 }
 
-function makeDiagramNode(symbol, x, y, label) {
-  const id = `diagram-node-${diagramSequence++}`;
+function makeDiagramNode(symbol, x, y, label, restoredId = null) {
+  const id = restoredId || `diagram-node-${diagramSequence++}`;
   const node = svgElement('g', { class: 'diagram-node', transform: `translate(${x} ${y})`, 'data-id': id, tabindex: '0' });
   const addShape = (name, attributes) => node.append(svgElement(name, { class: 'diagram-node-shape', ...attributes }));
   const addMark = (name, attributes) => node.append(svgElement(name, attributes));
@@ -297,14 +300,78 @@ function updateDiagramWires() {
   }
 }
 
+function diagramSnapshot() {
+  return JSON.stringify({
+    sequence: diagramSequence,
+    nodes: [...diagramComponents.values()].map(({ id, x, y, symbol, label }) => ({ id, x, y, symbol, label })),
+    connections: diagramConnections.map(({ from, to }) => ({ from, to })),
+  });
+}
+
+function updateDiagramHistoryButtons() {
+  $('#diagram-undo').disabled = diagramHistoryIndex <= 0;
+  $('#diagram-redo').disabled = diagramHistoryIndex >= diagramHistory.length - 1;
+}
+
+function saveDiagramHistory() {
+  if (restoringDiagramHistory) return;
+  const snapshot = diagramSnapshot();
+  if (diagramHistory[diagramHistoryIndex] === snapshot) return;
+  diagramHistory = diagramHistory.slice(0, diagramHistoryIndex + 1);
+  diagramHistory.push(snapshot);
+  if (diagramHistory.length > 100) diagramHistory.shift();
+  diagramHistoryIndex = diagramHistory.length - 1;
+  updateDiagramHistoryButtons();
+}
+
+function restoreDiagramSnapshot(snapshot) {
+  const state = JSON.parse(snapshot);
+  restoringDiagramHistory = true;
+  diagramComponents.clear();
+  diagramConnections.length = 0;
+  $('#diagram-nodes').replaceChildren();
+  $('#diagram-wires').replaceChildren();
+  diagramSequence = state.sequence;
+  diagramSelectedId = null;
+  for (const node of state.nodes) makeDiagramNode(node.symbol, node.x, node.y, node.label, node.id);
+  diagramSelectedId = null;
+  document.querySelectorAll('.diagram-node').forEach((node) => node.classList.remove('diagram-selected', 'diagram-wire-start'));
+  for (const edge of state.connections) {
+    const line = svgElement('line', { class: 'diagram-wire' });
+    $('#diagram-wires').append(line);
+    diagramConnections.push({ from: edge.from, to: edge.to, line });
+  }
+  updateDiagramWires();
+  diagramWireStartId = null;
+  diagramMode = 'select';
+  diagramDragging = null;
+  restoringDiagramHistory = false;
+  updateDiagramHistoryButtons();
+}
+
+function undoDiagramChange() {
+  if (diagramHistoryIndex <= 0) return;
+  diagramHistoryIndex -= 1;
+  restoreDiagramSnapshot(diagramHistory[diagramHistoryIndex]);
+  setDiagramStatus('Undid the last diagram change.');
+}
+
+function redoDiagramChange() {
+  if (diagramHistoryIndex >= diagramHistory.length - 1) return;
+  diagramHistoryIndex += 1;
+  restoreDiagramSnapshot(diagramHistory[diagramHistoryIndex]);
+  setDiagramStatus('Redid the diagram change.');
+}
+
 function connectDiagramNodes(firstId, secondId) {
   if (firstId === secondId || diagramConnections.some((connection) =>
     (connection.from === firstId && connection.to === secondId) || (connection.from === secondId && connection.to === firstId)
-  )) return;
+  )) return false;
   const line = svgElement('line', { class: 'diagram-wire' });
   $('#diagram-wires').append(line);
   diagramConnections.push({ from: firstId, to: secondId, line });
   updateDiagramWires();
+  return true;
 }
 
 function removeSelectedDiagramNode() {
@@ -319,6 +386,7 @@ function removeSelectedDiagramNode() {
     }
   }
   diagramSelectedId = null;
+  saveDiagramHistory();
   setDiagramStatus('Selected symbol removed.');
 }
 
@@ -328,6 +396,7 @@ function initializeDiagramEditor() {
     if (diagramMode !== 'place' || event.target.closest('.diagram-node')) return;
     const point = diagramPoint(event);
     makeDiagramNode($('#diagram-symbol').value, point.x, point.y, $('#diagram-label').value.trim());
+    saveDiagramHistory();
     setDiagramMode('select');
     setDiagramStatus('Symbol placed. Select a wire tool to connect symbols.');
   });
@@ -341,7 +410,8 @@ function initializeDiagramEditor() {
         node.classList.add('diagram-wire-start');
         setDiagramStatus('First symbol selected. Click the symbol to connect to.');
       } else {
-        connectDiagramNodes(diagramWireStartId, id);
+        const added = connectDiagramNodes(diagramWireStartId, id);
+        if (added) saveDiagramHistory();
         setDiagramMode('wire');
         setDiagramStatus('Wire added. Click another pair, or select another tool.');
       }
@@ -351,7 +421,7 @@ function initializeDiagramEditor() {
     if (diagramMode !== 'select') return;
     selectDiagramNode(id);
     const item = diagramComponents.get(id);
-    diagramDragging = { id, offsetX: diagramPoint(event).x - item.x, offsetY: diagramPoint(event).y - item.y };
+    diagramDragging = { id, startX: item.x, startY: item.y, offsetX: diagramPoint(event).x - item.x, offsetY: diagramPoint(event).y - item.y };
     node.setPointerCapture(event.pointerId);
     event.preventDefault();
   });
@@ -365,10 +435,18 @@ function initializeDiagramEditor() {
     item.node.setAttribute('transform', `translate(${item.x} ${item.y})`);
     updateDiagramWires();
   });
-  canvas.addEventListener('pointerup', () => { diagramDragging = null; });
+  canvas.addEventListener('pointerup', () => {
+    if (diagramDragging) {
+      const item = diagramComponents.get(diagramDragging.id);
+      if (item && (item.x !== diagramDragging.startX || item.y !== diagramDragging.startY)) saveDiagramHistory();
+    }
+    diagramDragging = null;
+  });
   $('#diagram-place').addEventListener('click', () => setDiagramMode('place'));
   $('#diagram-wire').addEventListener('click', () => setDiagramMode('wire'));
   $('#diagram-select').addEventListener('click', () => setDiagramMode('select'));
+  $('#diagram-undo').addEventListener('click', undoDiagramChange);
+  $('#diagram-redo').addEventListener('click', redoDiagramChange);
   $('#diagram-delete').addEventListener('click', removeSelectedDiagramNode);
   $('#diagram-clear').addEventListener('click', () => {
     diagramComponents.clear();
@@ -376,6 +454,7 @@ function initializeDiagramEditor() {
     diagramSelectedId = null;
     $('#diagram-nodes').replaceChildren();
     $('#diagram-wires').replaceChildren();
+    saveDiagramHistory();
     setDiagramMode('select');
     setDiagramStatus('Drawing cleared.');
   });
@@ -388,6 +467,18 @@ function initializeDiagramEditor() {
     anchor.click();
     window.setTimeout(() => URL.revokeObjectURL(file), 1000);
   });
+  document.addEventListener('keydown', (event) => {
+    if (currentView !== 'diagram' || !(event.ctrlKey || event.metaKey)) return;
+    if (event.target.closest('input, select, textarea')) return;
+    if (event.key.toLowerCase() === 'z' && !event.shiftKey) {
+      event.preventDefault();
+      undoDiagramChange();
+    } else if (event.key.toLowerCase() === 'y' || (event.key.toLowerCase() === 'z' && event.shiftKey)) {
+      event.preventDefault();
+      redoDiagramChange();
+    }
+  });
+  saveDiagramHistory();
 }
 
 function fillCompanyOptions() {
