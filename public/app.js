@@ -169,7 +169,7 @@ function addApplianceRow(defaultName = 'Fan') {
 function addCircuitElementRow(defaultName = 'Light') {
   const row = document.createElement('div');
   row.className = 'circuit-row';
-  const roomInput = makeInput('text', 'Living room', { maxlength: '40', required: true });
+  const roomInput = makeInput('text', '', { maxlength: '40', required: true, placeholder: 'e.g. Bedroom, Living room, Office' });
   const circuitInput = makeInput('text', defaultName === 'Light' ? 'Lighting circuit' : 'General circuit', { maxlength: '40', required: true });
   const applianceSelect = makeSelect(Object.keys(config.appliances), defaultName);
   const typeSelect = makeSelect([]);

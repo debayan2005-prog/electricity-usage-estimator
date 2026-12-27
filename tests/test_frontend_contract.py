@@ -39,6 +39,9 @@ class FrontendContractTests(unittest.TestCase):
         self.assertIn("@media(max-width:760px)", CSS)
         self.assertIn(".circuit-panel .circuit-row{min-width:0", CSS)
 
+    def test_room_name_is_user_entered(self):
+        self.assertIn("makeInput('text', '', { maxlength: '40', required: true, placeholder: 'e.g. Bedroom, Living room, Office' })", JS)
+
 
 if __name__ == "__main__":
     unittest.main()
