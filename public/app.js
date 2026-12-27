@@ -20,6 +20,7 @@ let diagramDragging = null;
 let diagramHistory = [];
 let diagramHistoryIndex = -1;
 let restoringDiagramHistory = false;
+let lastCircuitEstimate = null;
 
 function makeSelect(options, value) {
   const select = document.createElement('select');
@@ -134,6 +135,8 @@ function addApplianceRow(defaultName = 'Fan') {
 function addCircuitElementRow(defaultName = 'Light') {
   const row = document.createElement('div');
   row.className = 'circuit-row';
+  const roomInput = makeInput('text', 'Living room', { maxlength: '40', required: true });
+  const circuitInput = makeInput('text', defaultName === 'Light' ? 'Lighting circuit' : 'General circuit', { maxlength: '40', required: true });
   const applianceSelect = makeSelect(Object.keys(config.appliances), defaultName);
   const typeSelect = makeSelect([]);
   const wattsInput = makeInput('number', 9, { min: '1', max: '100000', step: '1' });
@@ -146,9 +149,10 @@ function addCircuitElementRow(defaultName = 'Light') {
   remove.setAttribute('aria-label', 'Remove element');
   remove.textContent = '×';
   row.append(
-    makeLabel('Element', applianceSelect), makeLabel('Type', typeSelect),
+    makeLabel('Room', roomInput), makeLabel('Circuit name', circuitInput),
+    makeLabel('Appliance', applianceSelect), makeLabel('Type', typeSelect),
     makeLabel('Watts each', wattsInput), makeLabel('Quantity', quantityInput),
-    makeLabel('Branch length (m)', lengthInput), remove,
+    makeLabel('Route (m)', lengthInput), remove,
   );
   $('#circuit-elements').append(row);
 
@@ -177,7 +181,7 @@ function addCircuitElementRow(defaultName = 'Light') {
     if (index >= 0) circuitRows.splice(index, 1);
     row.remove();
   });
-  circuitRows.push({ row, applianceSelect, typeSelect, wattsInput, quantityInput, lengthInput });
+  circuitRows.push({ row, roomInput, circuitInput, applianceSelect, typeSelect, wattsInput, quantityInput, lengthInput });
   updateVariants();
 }
 
@@ -352,6 +356,15 @@ function diagramSnapshot() {
   });
 }
 
+function persistDiagram() {
+  try {
+    localStorage.setItem('wattwise-household-diagram-v1', diagramSnapshot());
+    setDiagramStatus('Design saved in this browser. It will be available on this device and browser.');
+  } catch (error) {
+    setDiagramStatus('Could not save this design in browser storage. Download the SVG to keep a copy.');
+  }
+}
+
 function updateDiagramHistoryButtons() {
   $('#diagram-undo').disabled = diagramHistoryIndex <= 0;
   $('#diagram-redo').disabled = diagramHistoryIndex >= diagramHistory.length - 1;
@@ -366,6 +379,7 @@ function saveDiagramHistory() {
   if (diagramHistory.length > 100) diagramHistory.shift();
   diagramHistoryIndex = diagramHistory.length - 1;
   updateDiagramHistoryButtons();
+  try { localStorage.setItem('wattwise-household-diagram-v1', snapshot); } catch (_) { /* Storage can be disabled; editing remains available. */ }
 }
 
 function restoreDiagramSnapshot(snapshot) {
@@ -388,6 +402,7 @@ function restoreDiagramSnapshot(snapshot) {
   updateDiagramWires();
   diagramDragging = null;
   restoringDiagramHistory = false;
+  try { localStorage.setItem('wattwise-household-diagram-v1', diagramSnapshot()); } catch (_) { /* The active drawing remains usable without browser storage. */ }
   setDiagramMode('select');
   $('#diagram-label').value = nextDiagramLabel($('#diagram-symbol').value);
   updateDiagramHistoryButtons();
@@ -538,6 +553,8 @@ function initializeDiagramEditor() {
     anchor.click();
     window.setTimeout(() => URL.revokeObjectURL(file), 1000);
   });
+  $('#diagram-save').addEventListener('click', persistDiagram);
+  $('#design-report').addEventListener('click', printDesignReport);
   $('#diagram-label').value = nextDiagramLabel($('#diagram-symbol').value);
   document.addEventListener('keydown', (event) => {
     if (currentView !== 'diagram') return;
@@ -560,7 +577,45 @@ function initializeDiagramEditor() {
       redoDiagramChange();
     }
   });
-  saveDiagramHistory();
+  try {
+    const saved = localStorage.getItem('wattwise-household-diagram-v1');
+    if (saved) {
+      const state = JSON.parse(saved);
+      if (state && Array.isArray(state.nodes) && Array.isArray(state.connections)) {
+        restoreDiagramSnapshot(saved);
+        diagramHistory = [saved];
+        diagramHistoryIndex = 0;
+        updateDiagramHistoryButtons();
+        setDiagramStatus('Restored the design saved in this browser.');
+      } else {
+        saveDiagramHistory();
+      }
+    } else {
+      saveDiagramHistory();
+    }
+  } catch (_) {
+    setDiagramStatus('A saved design could not be read. Start a new drawing or download a backup.');
+  }
+}
+
+function printDesignReport() {
+  const printWindow = window.open('', '_blank');
+  if (!printWindow) {
+    setDiagramStatus('Allow this page to open a report window, then choose Print or Save as PDF.');
+    return;
+  }
+  const svg = new XMLSerializer().serializeToString($('#diagram-canvas'));
+  const estimate = lastCircuitEstimate;
+  const branchRows = estimate?.branches?.map((branch) => `<tr><td>${escapeHtml(branch.room)} — ${escapeHtml(branch.circuit_name)}<br><small>${escapeHtml(branch.elements_summary)}</small></td><td>${branch.load_w} W</td><td>${branch.design_current_a} A</td><td>${branch.mcb_rating_a == null ? 'Not covered' : branch.mcb_rating_a + ' A'}</td><td>${branch.cable_size_mm2 == null ? 'Not covered' : branch.cable_size_mm2 + ' mm²'}</td><td>${branch.estimated_voltage_drop_percent == null ? '—' : branch.estimated_voltage_drop_percent + '%'}</td></tr>`).join('') || '<tr><td colspan="6">Run the circuit worksheet to add sizing results.</td></tr>';
+  const main = estimate?.main;
+  const mainText = main ? `Main: ${main.design_current_a} A · MCB ${main.mcb_rating_a ?? 'not covered'} A · wire ${main.cable_size_mm2 ?? 'not covered'} mm² · fuse ${main.fuse_rating_a ?? 'not covered'} A` : 'Main supply sizing: run the Circuit worksheet to calculate.';
+  printWindow.document.open();
+  printWindow.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Wattwise household design report</title><style>body{font:14px Arial,sans-serif;color:#18283d;margin:28px}h1{font-size:24px}p{line-height:1.5}.summary{padding:12px;background:#f3f6fb;border-radius:8px}table{border-collapse:collapse;width:100%;margin:18px 0}th,td{border:1px solid #d9e0e9;padding:8px;text-align:left;font-size:11px}th{background:#eef3fc}svg{width:100%;height:auto;border:1px solid #d9e0e9}.warning{font-size:11px;color:#735c26}@media print{body{margin:12mm}button{display:none}}</style></head><body><h1>Wattwise | Household wiring plan</h1><p>Conceptual household plan and preliminary sizing summary.</p><div class="summary"><b>Whole-house sizing</b><br>${escapeHtml(mainText)}<br>Total connected load: ${estimate ? estimate.total_connected_load_w + ' W (' + estimate.total_connected_load_kw + ' kW)' : 'not calculated'}</div><h2>Branch circuit recommendations</h2><table><thead><tr><th>Room / circuit</th><th>Load</th><th>Current</th><th>MCB candidate</th><th>Wire reference</th><th>Voltage drop</th></tr></thead><tbody>${branchRows}</tbody></table><h2>Wiring diagram</h2>${svg}<p class="warning">Planning estimate only. This is not an installation specification. A qualified electrician must verify conductor selection, derating, fault protection, earthing, coordination and applicable local requirements.</p><script>window.addEventListener('load',()=>window.print())<\/script></body></html>`);
+  printWindow.document.close();
+}
+
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]));
 }
 
 function fillCompanyOptions() {
@@ -620,6 +675,8 @@ function showView(view) {
 function getCircuitPayload() {
   return {
     elements: circuitRows.map((entry) => ({
+      room: entry.roomInput.value.trim(),
+      circuit_name: entry.circuitInput.value.trim(),
       appliance: entry.applianceSelect.value,
       variant: entry.typeSelect.value,
       watts: Number(entry.wattsInput.value || 0),
@@ -634,7 +691,7 @@ function getCircuitPayload() {
 
 function validCircuitPayload(payload) {
   return payload.elements.length > 0 && payload.elements.every((element) =>
-    element.watts >= 1 && element.route_length_m >= 1 && element.quantity >= 1
+    element.room.length > 0 && element.circuit_name.length > 0 && element.watts >= 1 && element.route_length_m >= 1 && element.quantity >= 1
   );
 }
 
@@ -643,7 +700,7 @@ async function calculate() {
   if (currentView === 'circuits') {
     const payload = getCircuitPayload();
     if (!validCircuitPayload(payload)) {
-      setStatus('Enter a wattage and branch route length for every element.', true);
+      setStatus('Enter a room, circuit name, wattage, and branch route length for every element.', true);
       return;
     }
     try {
@@ -653,6 +710,7 @@ async function calculate() {
       const result = await response.json();
       if (!response.ok) throw new Error(result.detail || 'Could not size this circuit.');
       const main = result.main;
+      lastCircuitEstimate = result;
       $('#circuit-total-load').textContent = `Total connected load: ${result.total_connected_load_w.toLocaleString('en-IN')} W (${result.total_connected_load_kw.toFixed(2)} kW)`;
       $('#circuit-current').innerHTML = `${main.design_current_a.toFixed(2)} <small>A</small>`;
       $('#circuit-mcb').innerHTML = main.mcb_rating_a === null ? '— <small>A</small>' : `${main.mcb_rating_a} <small>A</small>`;
@@ -668,7 +726,7 @@ async function calculate() {
         const row = document.createElement('div');
         row.className = 'branch-result-row';
         const cells = [
-          `${branch.appliance} · ${branch.quantity} × ${branch.watts_each} W`,
+          `${branch.room} · ${branch.circuit_name} — ${branch.elements_summary}`,
           `${branch.load_w} W`, `${branch.design_current_a} A`,
           branch.mcb_rating_a === null ? '—' : `${branch.mcb_rating_a} A`,
           branch.cable_size_mm2 === null ? 'Not covered' : `${branch.cable_size_mm2} mm²`,

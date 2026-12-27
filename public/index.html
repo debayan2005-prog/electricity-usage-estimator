@@ -113,13 +113,13 @@
 
           <div id="circuit-card" class="panel circuit-panel hidden">
             <div class="panel-heading"><div><span class="panel-step">01</span><h2>Build your house load list</h2></div><button id="add-circuit-element" class="add-button"><span>＋</span> Add element</button></div>
-            <p class="panel-help">Choose each appliance, check its rated watts, enter quantity, and add the one-way branch route length. Each row is treated as a separate branch circuit.</p>
+            <p class="panel-help">Add an item for each appliance group. Items with the same circuit name are combined into one branch, including when that circuit serves more than one room.</p>
             <div class="circuit-table-wrap">
-              <div class="circuit-table-head"><span>ELEMENT</span><span>TYPE</span><span>WATTS EACH</span><span>QTY</span><span>BRANCH LENGTH (M)</span><span></span></div>
+              <div class="circuit-table-head"><span>ROOM</span><span>CIRCUIT NAME</span><span>APPLIANCE</span><span>TYPE</span><span>WATTS EACH</span><span>QTY</span><span>ROUTE (M)</span><span></span></div>
               <div id="circuit-elements" class="circuit-elements"></div>
             </div>
             <button id="add-circuit-element-mobile" class="add-button add-mobile"><span>＋</span> Add element</button>
-            <div class="panel-heading circuit-main-heading"><div><span class="panel-step">02</span><h2>Main supply details</h2></div><span class="panel-caption">Appliance loads assumed simultaneous</span></div>
+            <div class="panel-heading circuit-main-heading"><div><span class="panel-step">02</span><h2>Main supply details</h2></div><span class="panel-caption">All listed loads assumed simultaneous</span></div>
             <div class="form-grid circuit-grid">
               <label>Supply voltage (V)<input id="circuit-voltage" type="number" min="200" max="250" step="1" value="230" /></label>
               <label>Power factor<input id="circuit-pf" type="number" min="0.5" max="1" step="0.01" value="0.9" /></label>
@@ -175,7 +175,7 @@
               <article class="result-card"><span class="result-label">MAIN VOLTAGE DROP</span><strong id="circuit-drop">— <small>%</small></strong><span class="result-help">Approximate at 20°C copper resistivity</span></article>
             </div>
             <div class="panel-heading branch-results-heading"><div><span class="panel-step">04</span><h2>Branch recommendations</h2></div><button id="download-wiring-pdf" class="add-button pdf-download-button" type="button">↓ Download PDF</button></div>
-            <div class="circuit-table-wrap"><div class="branch-result-head"><span>ELEMENT</span><span>LOAD</span><span>CURRENT</span><span>MCB</span><span>WIRE</span><span>DROP</span></div><div id="circuit-branch-results" class="branch-results"></div></div>
+            <div class="circuit-table-wrap"><div class="branch-result-head"><span>ROOM / CIRCUIT</span><span>LOAD</span><span>CURRENT</span><span>MCB</span><span>WIRE</span><span>DROP</span></div><div id="circuit-branch-results" class="branch-results"></div></div>
             <p class="circuit-warning" id="circuit-warning">Preliminary worksheet only. Verify cable derating, voltage drop, fault protection, starting current, and local code requirements before installation.</p>
           </div>
         </section>
@@ -207,7 +207,9 @@
               <button id="diagram-redo" class="add-button" type="button" title="Redo the undone diagram change" disabled>↷ Redo</button>
               <button id="diagram-delete" class="add-button" type="button">Delete selected</button>
               <button id="diagram-clear" class="add-button" type="button">Clear drawing</button>
-              <button id="diagram-download" class="primary-button diagram-download" type="button">Download SVG <span>↓</span></button>
+              <button id="diagram-save" class="add-button" type="button">Save design</button>
+              <button id="diagram-download" class="add-button" type="button">Download SVG ↓</button>
+              <button id="design-report" class="primary-button diagram-download" type="button">Print design report <span>↓</span></button>
             </div>
             <p id="diagram-status" class="diagram-status" role="status">Place symbols on the canvas. To draw a routed wire, click Connect wire, a start symbol, any bend points, then the destination symbol.</p>
           </div>

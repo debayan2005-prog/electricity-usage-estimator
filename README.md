@@ -8,8 +8,8 @@
 
 - **Plan a new connection:** Build an appliance list and view connected load, estimated peak load, and suggested connection capacity in kW and kVA.
 - **Estimate a monthly bill:** Enter appliance usage, select your State or Union Territory and distribution company, then provide the energy rate shown on your bill.
-- **Plan house wiring:** Add household elements with their wattage, quantity, and branch length. Review preliminary wire, MCB, and fuse candidates for each row and for the whole-house main supply.
-- **Draw a household diagram:** Place common electrical symbols on a canvas, connect them with wires, move or remove symbols, and download the diagram as SVG.
+- **Plan house wiring:** Assign each appliance group to a room and named circuit. Groups with the same circuit name are combined for preliminary branch recommendations, with main supply estimates for the whole house.
+- **Draw a household diagram:** Place common electrical symbols on a canvas, route wires by hand, edit labels, and move or remove symbols. Save the design in the current browser, download it as SVG, or print a combined report with the latest sizing results.
 - **Start with common appliances:** Pick an appliance and model type from the menus. Wattwise fills in a typical wattage that you can adjust to match the product label.
 - **Plan in one place:** Use the dashboard to open either calculator and review the results.
 
@@ -34,9 +34,9 @@ One electricity unit is equal to one kilowatt-hour (kWh), so the two rate labels
 ### Plan a household wiring load list
 
 1. Open **Circuit worksheet** from the dashboard.
-2. Add each light, fan, or other appliance group. Select its type, check the wattage, set the quantity, and enter the one-way branch route length.
+2. Add each light, fan, or other appliance group. Choose its room and circuit name, select its type, check the wattage, set the quantity, and enter the one-way route length. Use the same circuit name for items on one branch circuit.
 3. Enter supply voltage, power factor, and the main supply route length.
-4. Review the branch recommendations and the whole-house main supply summary. Select **Download PDF** to save the current worksheet as a report.
+4. Review one recommendation per named circuit and the whole-house main supply summary. Select **Download PDF** to save the sizing worksheet.
 
 The cable ampacity figures refer to APAR's approximate copper house-wire chart for PVC-insulated conductors in conduit near 40°C. All entered appliance groups are assumed to run together when estimating the main supply. Voltage drop is an approximate calculation based on copper resistivity at 20°C. This worksheet does not check every sizing condition, including temperature and grouping derating, fault levels, protective-device trip characteristics or coordination, motor starting current, earthing, or local requirements. It is a planning aid for licensed electricians, not an installation specification.
 
@@ -45,7 +45,7 @@ The cable ampacity figures refer to APAR's approximate copper house-wire chart f
 1. Open **Wiring diagram** from the dashboard.
 2. Choose a symbol. Its label is filled in automatically (for example, **Fan 1**, then **Fan 2**) and remains editable. Select **Place symbol**, then click the canvas as many times as needed to place that symbol repeatedly. Press **Esc** or choose another tool to stop placing.
 3. Select **Connect wire**, click the starting symbol, click the canvas wherever you want each bend, then click the destination symbol. Use **Select / move** to reposition symbols.
-4. Use **Undo** and **Redo** to step through drawing changes, then download the drawing as an SVG file.
+4. Use **Undo** and **Redo** to step through drawing changes. **Save design** keeps the drawing in the current browser on this device. Download the SVG for a portable diagram, or choose **Print design report** to include the drawing and latest sizing results in a printable report (choose Save as PDF in the print dialog).
 
 The palette includes lights, ceiling and exhaust fans, switches and regulators, 6 A and 16 A sockets, AC and geyser points, bell components, main switch, MCB, RCCB/ELCB, fuse, meter, distribution board, inverter/UPS, changeover switch, junction box, earth terminal, and neutral link. Labels are numbered automatically by symbol type and can be edited. The canvas is a conceptual schematic editor. It is not a scaled floor plan or a construction drawing, and it does not validate the electrical design.
 

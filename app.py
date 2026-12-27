@@ -3,6 +3,7 @@
 import math
 from io import BytesIO
 from typing import Literal
+from xml.sax.saxutils import escape
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import StreamingResponse
@@ -43,6 +44,8 @@ class BillRequest(ApplianceRequest):
 
 
 class CircuitElement(BaseModel):
+    room: str = Field(default="Room", min_length=1, max_length=40)
+    circuit_name: str = Field(default="General circuit", min_length=1, max_length=40)
     appliance: str
     variant: str
     watts: float = Field(gt=0, le=100000)
@@ -159,21 +162,32 @@ def size_branch(load_w: float, route_length_m: float, voltage_v: float, power_fa
 
 @app.post("/api/estimate/circuit")
 def estimate_circuit(request: HouseWiringRequest):
-    """Return per-element branch and whole-house preliminary single-phase sizing."""
-    branches = []
+    """Return grouped room/circuit branch and whole-house preliminary sizing."""
+    grouped: dict[str, dict] = {}
     total_load_w = 0.0
     for element in request.elements:
         load_w = element.watts * element.quantity
         total_load_w += load_w
-        result = size_branch(load_w, element.route_length_m, request.voltage_v, request.power_factor)
-        result.update({
-            "appliance": element.appliance,
-            "variant": element.variant,
-            "watts_each": element.watts,
-            "quantity": element.quantity,
-            "route_length_m": element.route_length_m,
-        })
+        circuit_name = element.circuit_name.strip()
+        key = circuit_name.casefold()
+        group = grouped.setdefault(key, {"circuit_name": circuit_name, "load_w": 0.0, "route_length_m": 0.0, "rooms": [], "items": []})
+        group["load_w"] += load_w
+        if element.room.strip() not in group["rooms"]:
+            group["rooms"].append(element.room.strip())
+        # Use the longest entered route in a grouped circuit for this rough drop estimate.
+        group["route_length_m"] = max(group["route_length_m"], element.route_length_m)
+        group["items"].append(f"{element.room.strip()}: {element.appliance} ({element.variant}), {element.quantity} x {element.watts:g} W")
+
+    branches = []
+    for group in grouped.values():
+        result = size_branch(group["load_w"], group["route_length_m"], request.voltage_v, request.power_factor)
         result.pop("fuse_rating_a", None)
+        result.update({
+            "room": ", ".join(group["rooms"]),
+            "circuit_name": group["circuit_name"],
+            "elements_summary": "; ".join(group["items"]),
+            "route_length_m": group["route_length_m"],
+        })
         branches.append(result)
 
     main = size_branch(total_load_w, request.main_route_length_m, request.voltage_v, request.power_factor)
@@ -231,10 +245,13 @@ def export_wiring_pdf(request: HouseWiringRequest):
     ]))
     story.extend([main_table, Spacer(1, 7 * mm), Paragraph("Branch recommendations", styles["Heading2"])])
 
-    branch_data = [["Element", "Load", "Current", "MCB", "Wire", "Voltage drop"]]
+    branch_data = [["Room / circuit", "Load", "Current", "MCB", "Wire", "Voltage drop"]]
     for branch in estimate["branches"]:
         branch_data.append([
-            f"{branch['appliance']} / {branch['variant']}\n{branch['quantity']} x {branch['watts_each']:g} W",
+            Paragraph(
+                f"<b>{escape(branch['room'])} / {escape(branch['circuit_name'])}</b><br/>{escape(branch['elements_summary'])}",
+                styles["BodyText"],
+            ),
             f"{branch['load_w']:g} W",
             f"{branch['design_current_a']:.2f} A",
             f"{branch['mcb_rating_a']} A" if branch["mcb_rating_a"] else "—",
