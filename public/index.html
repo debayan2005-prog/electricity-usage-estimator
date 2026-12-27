@@ -24,6 +24,7 @@
           <button class="nav-item" data-view="load"><span class="nav-icon">ϟ</span>Load calculator</button>
           <button class="nav-item" data-view="bill"><span class="nav-icon">₹</span>Bill estimator</button>
           <button class="nav-item" data-view="circuits"><span class="nav-icon">⌁</span>Circuit worksheet</button>
+          <button class="nav-item" data-view="diagram"><span class="nav-icon">⌗</span>Wiring diagram</button>
         </nav>
 
         <div class="sidebar-bottom">
@@ -76,6 +77,15 @@
               <span class="tool-description">Get preliminary branch recommendations for each appliance and main supply estimates for the whole house.</span>
               <span class="card-bottom"><span class="card-link">Open circuit worksheet</span><span class="arrow-circle">↗</span></span>
               <span class="card-decoration">A</span>
+            </button>
+
+            <button class="tool-card diagram-card" data-view="diagram">
+              <span class="card-kicker"><span class="kicker-dot purple"></span>HOUSEHOLD DESIGN</span>
+              <span class="tool-icon diagram-icon">⌗</span>
+              <span class="tool-title">Draw a household<br />wiring diagram</span>
+              <span class="tool-description">Place lights, fans, switches, sockets and protection symbols, then connect them with wires.</span>
+              <span class="card-bottom"><span class="card-link">Open diagram workspace</span><span class="arrow-circle">↗</span></span>
+              <span class="card-decoration">⌗</span>
             </button>
           </div>
 
@@ -167,6 +177,40 @@
             <div class="panel-heading branch-results-heading"><div><span class="panel-step">04</span><h2>Branch recommendations</h2></div><button id="download-wiring-pdf" class="add-button pdf-download-button" type="button">↓ Download PDF</button></div>
             <div class="circuit-table-wrap"><div class="branch-result-head"><span>ELEMENT</span><span>LOAD</span><span>CURRENT</span><span>MCB</span><span>WIRE</span><span>DROP</span></div><div id="circuit-branch-results" class="branch-results"></div></div>
             <p class="circuit-warning" id="circuit-warning">Preliminary worksheet only. Verify cable derating, voltage drop, fault protection, starting current, and local code requirements before installation.</p>
+          </div>
+        </section>
+        <section id="diagram-view" class="view diagram-view hidden">
+          <div class="tool-page-heading">
+            <button class="back-button" data-view="dashboard" aria-label="Back to dashboard">← <span>Dashboard</span></button>
+            <div class="tool-title-row"><div><div class="eyebrow muted">HOUSEHOLD DESIGN</div><h1>Wiring diagram workspace</h1><p class="tool-subheading">Create a simple conceptual household circuit diagram.</p></div><span class="page-icon diagram-page-icon">⌗</span></div>
+          </div>
+          <div class="panel diagram-controls">
+            <div class="panel-heading"><div><span class="panel-step">01</span><h2>Diagram tools</h2></div><span class="panel-caption">Select a tool, then work on the canvas</span></div>
+            <div class="diagram-toolbar">
+              <label>Symbol<select id="diagram-symbol"><option value="light">Light</option><option value="fan">Fan</option><option value="switch">Switch</option><option value="socket">Socket outlet</option><option value="mcb">MCB</option><option value="db">Distribution board</option><option value="junction">Junction</option></select></label>
+              <label>Label<input id="diagram-label" type="text" maxlength="24" value="Light 1" /></label>
+              <button id="diagram-place" class="add-button" type="button">＋ Place symbol</button>
+              <button id="diagram-wire" class="add-button" type="button">↗ Connect wire</button>
+              <button id="diagram-select" class="add-button" type="button">↖ Select / move</button>
+              <button id="diagram-delete" class="add-button" type="button">Delete selected</button>
+              <button id="diagram-clear" class="add-button" type="button">Clear drawing</button>
+              <button id="diagram-download" class="primary-button diagram-download" type="button">Download SVG <span>↓</span></button>
+            </div>
+            <p id="diagram-status" class="diagram-status" role="status">Select “Place symbol” and click an open spot on the drawing area.</p>
+          </div>
+          <div class="panel diagram-canvas-panel">
+            <div class="diagram-canvas-wrap">
+              <svg id="diagram-canvas" viewBox="0 0 960 560" role="img" aria-label="Household wiring diagram canvas">
+                <defs>
+                  <pattern id="diagram-grid-pattern" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M 20 0 L 0 0 0 20" fill="none" stroke="#edf1f6" stroke-width="1"/></pattern>
+                  <style>.diagram-wire{stroke:#4d70c8;stroke-width:3;fill:none;stroke-linecap:round}.diagram-node-shape{fill:#fff;stroke:#4969b2;stroke-width:2.4}.diagram-mark{fill:none;stroke:#4969b2;stroke-width:2.2;stroke-linecap:round}.diagram-mark-fill{fill:#4969b2;stroke:none}.diagram-symbol-text{fill:#4969b2;font:700 12px 'DM Sans',Arial,sans-serif}.diagram-node-label{fill:#536175;font:600 12px 'DM Sans',Arial,sans-serif}.diagram-selected .diagram-node-shape{stroke:#18a47b;stroke-width:3}.diagram-wire-start .diagram-node-shape{stroke:#e9a938;stroke-width:3}</style>
+                </defs>
+                <rect id="diagram-grid" x="0" y="0" width="960" height="560" fill="url(#diagram-grid-pattern)" />
+                <g id="diagram-wires"></g>
+                <g id="diagram-nodes"></g>
+              </svg>
+            </div>
+            <p class="diagram-note">Conceptual diagram only; not to scale and not an installation drawing. Have a qualified electrician verify circuit protection, conductor sizing, earthing, and local requirements.</p>
           </div>
         </section>
         <footer class="site-footer">

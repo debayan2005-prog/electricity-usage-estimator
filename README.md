@@ -9,6 +9,7 @@
 - **Plan a new connection:** Build an appliance list and view connected load, estimated peak load, and suggested connection capacity in kW and kVA.
 - **Estimate a monthly bill:** Enter appliance usage, select your State or Union Territory and distribution company, then provide the energy rate shown on your bill.
 - **Plan house wiring:** Add household elements with their wattage, quantity, and branch length. Review preliminary wire, MCB, and fuse candidates for each row and for the whole-house main supply.
+- **Draw a household diagram:** Place common electrical symbols on a canvas, connect them with wires, move or remove symbols, and download the diagram as SVG.
 - **Start with common appliances:** Pick an appliance and model type from the menus. Wattwise fills in a typical wattage that you can adjust to match the product label.
 - **Plan in one place:** Use the dashboard to open either calculator and review the results.
 
@@ -37,7 +38,16 @@ One electricity unit is equal to one kilowatt-hour (kWh), so the two rate labels
 3. Enter supply voltage, power factor, and the main supply route length.
 4. Review the branch recommendations and the whole-house main supply summary. Select **Download PDF** to save the current worksheet as a report.
 
-The cable ampacity figures refer to APAR's approximate copper house-wire chart for PVC-insulated conductors in conduit near 40°C. All entered appliance groups are assumed to run together when estimating the main supply. Voltage drop is an approximate calculation based on copper resistivity at 20°C. This worksheet does not check every sizing condition, including temperature and grouping derating, fault levels, protective-device trip characteristics or coordination, motor starting current, earthing, or local requirements. It is a planning aid for licensed electricians, not an installation specification. A visual wiring-design workspace for residential and industrial projects is a future extension.
+The cable ampacity figures refer to APAR's approximate copper house-wire chart for PVC-insulated conductors in conduit near 40°C. All entered appliance groups are assumed to run together when estimating the main supply. Voltage drop is an approximate calculation based on copper resistivity at 20°C. This worksheet does not check every sizing condition, including temperature and grouping derating, fault levels, protective-device trip characteristics or coordination, motor starting current, earthing, or local requirements. It is a planning aid for licensed electricians, not an installation specification.
+
+### Draw a household wiring diagram
+
+1. Open **Wiring diagram** from the dashboard.
+2. Choose a symbol and label, select **Place symbol**, then click the canvas.
+3. Select **Connect wire** and click two symbols to connect them. Use **Select / move** to reposition symbols.
+4. Download the drawing as an SVG file.
+
+The canvas is a conceptual schematic editor. It is not a scaled floor plan or a construction drawing, and it does not validate the electrical design.
 
 ## How the estimates work
 

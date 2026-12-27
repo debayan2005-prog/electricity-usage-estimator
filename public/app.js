@@ -9,6 +9,13 @@ let currentView = 'dashboard';
 let applianceSequence = 0;
 const applianceRows = [];
 const circuitRows = [];
+const diagramComponents = new Map();
+const diagramConnections = [];
+let diagramSequence = 0;
+let diagramMode = 'select';
+let diagramSelectedId = null;
+let diagramWireStartId = null;
+let diagramDragging = null;
 
 function makeSelect(options, value) {
   const select = document.createElement('select');
@@ -205,6 +212,184 @@ function setStatus(message = '', isError = false) {
   status.classList.toggle('error', isError);
 }
 
+function setDiagramStatus(message) {
+  $('#diagram-status').textContent = message;
+}
+
+function setDiagramMode(mode) {
+  diagramMode = mode;
+  diagramWireStartId = null;
+  document.querySelectorAll('.diagram-node').forEach((node) => node.classList.remove('diagram-wire-start'));
+  if (mode === 'place') setDiagramStatus('Click an open spot on the canvas to place the selected symbol.');
+  else if (mode === 'wire') setDiagramStatus('Click the first symbol, then the second symbol to connect them.');
+  else setDiagramStatus('Select and drag symbols to arrange them.');
+}
+
+function diagramPoint(event) {
+  const bounds = $('#diagram-canvas').getBoundingClientRect();
+  return {
+    x: Math.max(20, Math.min(940, Math.round(((event.clientX - bounds.left) * 960 / bounds.width) / 20) * 20)),
+    y: Math.max(20, Math.min(540, Math.round(((event.clientY - bounds.top) * 560 / bounds.height) / 20) * 20)),
+  };
+}
+
+function svgElement(name, attributes = {}) {
+  const element = document.createElementNS('http://www.w3.org/2000/svg', name);
+  for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, value);
+  return element;
+}
+
+function makeDiagramNode(symbol, x, y, label) {
+  const id = `diagram-node-${diagramSequence++}`;
+  const node = svgElement('g', { class: 'diagram-node', transform: `translate(${x} ${y})`, 'data-id': id, tabindex: '0' });
+  const addShape = (name, attributes) => node.append(svgElement(name, { class: 'diagram-node-shape', ...attributes }));
+  const addMark = (name, attributes) => node.append(svgElement(name, attributes));
+  if (symbol === 'light') {
+    addShape('circle', { cx: '0', cy: '0', r: '18' });
+    addMark('path', { d: 'M-10 -10 L10 10 M10 -10 L-10 10', class: 'diagram-mark' });
+  } else if (symbol === 'fan') {
+    addShape('circle', { cx: '0', cy: '0', r: '19' });
+    addMark('circle', { cx: '0', cy: '0', r: '3', class: 'diagram-mark-fill' });
+    addMark('path', { d: 'M0 -3 C-8 -20 -2 -21 2 -18 C6 -14 2 -7 0 -3 M3 1 C21 -3 20 4 16 7 C11 10 5 4 3 1 M-2 2 C-13 15 -18 10 -16 5 C-13 0 -5 1 -2 2', class: 'diagram-mark' });
+  } else if (symbol === 'switch') {
+    addShape('rect', { x: '-22', y: '-14', width: '44', height: '28', rx: '5' });
+    addMark('path', { d: 'M-12 4 L8 -7 M10 -7 L13 -7', class: 'diagram-mark' });
+  } else if (symbol === 'socket') {
+    addShape('circle', { cx: '0', cy: '0', r: '19' });
+    addMark('path', { d: 'M-6 -5 L-6 2 M6 -5 L6 2 M-4 9 L4 9', class: 'diagram-mark' });
+  } else if (symbol === 'mcb') {
+    addShape('rect', { x: '-28', y: '-18', width: '56', height: '36', rx: '5' });
+    const text = svgElement('text', { x: '0', y: '4', 'text-anchor': 'middle', class: 'diagram-symbol-text' });
+    text.textContent = 'MCB';
+    node.append(text);
+  } else if (symbol === 'db') {
+    addShape('rect', { x: '-35', y: '-22', width: '70', height: '44', rx: '6' });
+    const text = svgElement('text', { x: '0', y: '4', 'text-anchor': 'middle', class: 'diagram-symbol-text' });
+    text.textContent = 'DB';
+    node.append(text);
+  } else {
+    addShape('circle', { cx: '0', cy: '0', r: '7' });
+    addMark('circle', { cx: '0', cy: '0', r: '3', class: 'diagram-mark-fill' });
+  }
+  const labelText = svgElement('text', { x: '0', y: '38', 'text-anchor': 'middle', class: 'diagram-node-label' });
+  labelText.textContent = label || symbol;
+  node.append(labelText);
+  diagramComponents.set(id, { id, node, x, y, symbol, label: label || symbol });
+  $('#diagram-nodes').append(node);
+  selectDiagramNode(id);
+  return id;
+}
+
+function selectDiagramNode(id) {
+  diagramSelectedId = id;
+  document.querySelectorAll('.diagram-node').forEach((node) => node.classList.toggle('diagram-selected', node.dataset.id === id));
+}
+
+function updateDiagramWires() {
+  for (const connection of diagramConnections) {
+    const from = diagramComponents.get(connection.from);
+    const to = diagramComponents.get(connection.to);
+    if (!from || !to) continue;
+    connection.line.setAttribute('x1', from.x);
+    connection.line.setAttribute('y1', from.y);
+    connection.line.setAttribute('x2', to.x);
+    connection.line.setAttribute('y2', to.y);
+  }
+}
+
+function connectDiagramNodes(firstId, secondId) {
+  if (firstId === secondId || diagramConnections.some((connection) =>
+    (connection.from === firstId && connection.to === secondId) || (connection.from === secondId && connection.to === firstId)
+  )) return;
+  const line = svgElement('line', { class: 'diagram-wire' });
+  $('#diagram-wires').append(line);
+  diagramConnections.push({ from: firstId, to: secondId, line });
+  updateDiagramWires();
+}
+
+function removeSelectedDiagramNode() {
+  if (!diagramSelectedId) return;
+  const id = diagramSelectedId;
+  diagramComponents.get(id)?.node.remove();
+  diagramComponents.delete(id);
+  for (let index = diagramConnections.length - 1; index >= 0; index -= 1) {
+    if (diagramConnections[index].from === id || diagramConnections[index].to === id) {
+      diagramConnections[index].line.remove();
+      diagramConnections.splice(index, 1);
+    }
+  }
+  diagramSelectedId = null;
+  setDiagramStatus('Selected symbol removed.');
+}
+
+function initializeDiagramEditor() {
+  const canvas = $('#diagram-canvas');
+  canvas.addEventListener('click', (event) => {
+    if (diagramMode !== 'place' || event.target.closest('.diagram-node')) return;
+    const point = diagramPoint(event);
+    makeDiagramNode($('#diagram-symbol').value, point.x, point.y, $('#diagram-label').value.trim());
+    setDiagramMode('select');
+    setDiagramStatus('Symbol placed. Select a wire tool to connect symbols.');
+  });
+  canvas.addEventListener('pointerdown', (event) => {
+    const node = event.target.closest('.diagram-node');
+    if (!node) return;
+    const id = node.dataset.id;
+    if (diagramMode === 'wire') {
+      if (!diagramWireStartId) {
+        diagramWireStartId = id;
+        node.classList.add('diagram-wire-start');
+        setDiagramStatus('First symbol selected. Click the symbol to connect to.');
+      } else {
+        connectDiagramNodes(diagramWireStartId, id);
+        setDiagramMode('wire');
+        setDiagramStatus('Wire added. Click another pair, or select another tool.');
+      }
+      event.preventDefault();
+      return;
+    }
+    if (diagramMode !== 'select') return;
+    selectDiagramNode(id);
+    const item = diagramComponents.get(id);
+    diagramDragging = { id, offsetX: diagramPoint(event).x - item.x, offsetY: diagramPoint(event).y - item.y };
+    node.setPointerCapture(event.pointerId);
+    event.preventDefault();
+  });
+  canvas.addEventListener('pointermove', (event) => {
+    if (!diagramDragging) return;
+    const item = diagramComponents.get(diagramDragging.id);
+    if (!item) return;
+    const point = diagramPoint(event);
+    item.x = Math.max(20, Math.min(940, point.x - diagramDragging.offsetX));
+    item.y = Math.max(20, Math.min(540, point.y - diagramDragging.offsetY));
+    item.node.setAttribute('transform', `translate(${item.x} ${item.y})`);
+    updateDiagramWires();
+  });
+  canvas.addEventListener('pointerup', () => { diagramDragging = null; });
+  $('#diagram-place').addEventListener('click', () => setDiagramMode('place'));
+  $('#diagram-wire').addEventListener('click', () => setDiagramMode('wire'));
+  $('#diagram-select').addEventListener('click', () => setDiagramMode('select'));
+  $('#diagram-delete').addEventListener('click', removeSelectedDiagramNode);
+  $('#diagram-clear').addEventListener('click', () => {
+    diagramComponents.clear();
+    diagramConnections.length = 0;
+    diagramSelectedId = null;
+    $('#diagram-nodes').replaceChildren();
+    $('#diagram-wires').replaceChildren();
+    setDiagramMode('select');
+    setDiagramStatus('Drawing cleared.');
+  });
+  $('#diagram-download').addEventListener('click', () => {
+    const serialized = new XMLSerializer().serializeToString(canvas);
+    const file = URL.createObjectURL(new Blob([serialized], { type: 'image/svg+xml;charset=utf-8' }));
+    const anchor = document.createElement('a');
+    anchor.href = file;
+    anchor.download = 'wattwise-household-wiring-diagram.svg';
+    anchor.click();
+    window.setTimeout(() => URL.revokeObjectURL(file), 1000);
+  });
+}
+
 function fillCompanyOptions() {
   const state = $('#state-select').value;
   const companies = config.distribution_companies[state] || [];
@@ -221,14 +406,20 @@ function showView(view) {
   currentView = view;
   const dashboard = view === 'dashboard';
   const isCircuit = view === 'circuits';
+  const isDiagram = view === 'diagram';
   $('#dashboard-view').classList.toggle('hidden', !dashboard);
-  $('#tool-view').classList.toggle('hidden', dashboard);
+  $('#tool-view').classList.toggle('hidden', dashboard || isDiagram);
+  $('#diagram-view').classList.toggle('hidden', !isDiagram);
   document.querySelectorAll('[data-view]').forEach((button) => {
     button.classList.toggle('active', button.dataset.view === view);
   });
-  $('#breadcrumb-current').textContent = view === 'load' ? 'Load calculator' : view === 'bill' ? 'Bill estimator' : isCircuit ? 'Circuit worksheet' : 'Dashboard';
+  $('#breadcrumb-current').textContent = view === 'load' ? 'Load calculator' : view === 'bill' ? 'Bill estimator' : isCircuit ? 'Circuit worksheet' : isDiagram ? 'Wiring diagram' : 'Dashboard';
   setStatus('');
   if (dashboard) return;
+  if (isDiagram) {
+    setDiagramStatus('Select “Place symbol” and click an open spot on the drawing area.');
+    return;
+  }
 
   const isBill = view === 'bill';
   $('#tool-kicker').textContent = isCircuit ? 'ELECTRICIAN WORKSHEET' : isBill ? 'MONTHLY PLANNING' : 'NEW CONNECTION';
@@ -419,6 +610,7 @@ async function initialize() {
         setStatus(error.message || 'Could not create the PDF.', true);
       }
     });
+    initializeDiagramEditor();
     showView('dashboard');
   } catch (error) {
     setStatus(error.message || 'Unable to connect to the app service.', true);
