@@ -73,7 +73,7 @@
               <span class="card-kicker"><span class="kicker-dot amber"></span>ELECTRICIAN WORKSHEET</span>
               <span class="tool-icon circuit-icon">⌁</span>
               <span class="tool-title">Size a circuit<br />and protection</span>
-              <span class="tool-description">Estimate circuit current, a nominal MCB rating, and a reference copper wire size.</span>
+              <span class="tool-description">Get preliminary branch recommendations for each appliance and main supply estimates for the whole house.</span>
               <span class="card-bottom"><span class="card-link">Open circuit worksheet</span><span class="arrow-circle">↗</span></span>
               <span class="card-decoration">A</span>
             </button>
@@ -102,16 +102,20 @@
           </div>
 
           <div id="circuit-card" class="panel circuit-panel hidden">
-            <div class="panel-heading"><div><span class="panel-step">01</span><h2>Single-phase circuit details</h2></div><span class="panel-caption">Preliminary electrician worksheet</span></div>
-            <p class="panel-help">Enter the connected circuit load and route details. Cable ratings use the listed Polycab copper-wire reference data.</p>
+            <div class="panel-heading"><div><span class="panel-step">01</span><h2>Build your house load list</h2></div><button id="add-circuit-element" class="add-button"><span>＋</span> Add element</button></div>
+            <p class="panel-help">Choose each appliance, check its rated watts, enter quantity, and add the one-way branch route length. Each row is treated as a separate branch circuit.</p>
+            <div class="circuit-table-wrap">
+              <div class="circuit-table-head"><span>ELEMENT</span><span>TYPE</span><span>WATTS EACH</span><span>QTY</span><span>BRANCH LENGTH (M)</span><span></span></div>
+              <div id="circuit-elements" class="circuit-elements"></div>
+            </div>
+            <button id="add-circuit-element-mobile" class="add-button add-mobile"><span>＋</span> Add element</button>
+            <div class="panel-heading circuit-main-heading"><div><span class="panel-step">02</span><h2>Main supply details</h2></div><span class="panel-caption">Appliance loads assumed simultaneous</span></div>
             <div class="form-grid circuit-grid">
-              <label>Circuit load (W)<input id="circuit-load-w" type="number" min="1" max="100000" step="1" value="1800" /></label>
               <label>Supply voltage (V)<input id="circuit-voltage" type="number" min="200" max="250" step="1" value="230" /></label>
               <label>Power factor<input id="circuit-pf" type="number" min="0.5" max="1" step="0.01" value="0.9" /></label>
-              <label>One-way route length (m)<input id="circuit-length" type="number" min="1" max="500" step="1" value="15" /></label>
-              <label>Installation method<select id="circuit-method"><option value="conduit">Concealed conduit</option><option value="clipped_direct">Clipped direct</option></select></label>
+              <label>Main one-way route (m)<input id="circuit-main-length" type="number" min="1" max="500" step="1" value="15" /></label>
             </div>
-            <p class="panel-help circuit-source">Reference: <a href="https://polycab.com/wires/polycaboptima-plus/c" target="_blank" rel="noopener noreferrer">Polycab Optima+ LF FR copper wire data</a>. Ratings are product-specific and based on the manufacturer’s stated conditions.</p>
+            <p class="panel-help circuit-source">Reference: <a href="https://aparwiresandcables.com/resources/house-wire-current-rating-chart/" target="_blank" rel="noopener noreferrer">APAR copper house-wire ampacity chart</a> for PVC-insulated wire in conduit near 40°C.</p>
           </div>
 
           <div id="appliance-card" class="panel appliance-panel">
@@ -151,13 +155,17 @@
           <div id="status-message" class="status-message hidden" role="status"></div>
           <p id="disclaimer" class="disclaimer hidden">Planning estimate only. Appliance ratings, simultaneous use, local tariff rules, taxes, subsidies, and utility-approved connection sizes can change the final values.</p>
           <div id="circuit-results" class="panel circuit-results hidden">
-            <div class="panel-heading"><div><span class="panel-step">02</span><h2>Preliminary sizing result</h2></div></div>
+            <div class="panel-heading"><div><span class="panel-step">03</span><h2>Whole-house main supply</h2></div></div>
+            <p id="circuit-total-load" class="panel-help"></p>
             <div class="results-grid circuit-result-grid">
-              <article class="result-card"><span class="result-label">DESIGN CURRENT</span><strong id="circuit-current">— <small>A</small></strong><span class="result-help">Calculated from load, voltage and power factor</span></article>
-              <article class="result-card featured-result"><span class="result-label">NOMINAL MCB CANDIDATE</span><strong id="circuit-mcb">— <small>A</small></strong><span class="result-help">Next listed rating at or above design current</span></article>
-              <article class="result-card"><span class="result-label">REFERENCE COPPER SIZE</span><strong id="circuit-wire">— <small>mm²</small></strong><span class="result-help" id="circuit-ampacity">Based on selected installation method</span></article>
-              <article class="result-card"><span class="result-label">ESTIMATED VOLTAGE DROP</span><strong id="circuit-drop">— <small>%</small></strong><span class="result-help">Uses 20°C conductor resistance</span></article>
+              <article class="result-card"><span class="result-label">MAIN DESIGN CURRENT</span><strong id="circuit-current">— <small>A</small></strong><span class="result-help">All listed loads together</span></article>
+              <article class="result-card featured-result"><span class="result-label">MAIN MCB CANDIDATE</span><strong id="circuit-mcb">— <small>A</small></strong><span class="result-help">Nominal rating candidate</span></article>
+              <article class="result-card"><span class="result-label">MAIN WIRE REFERENCE</span><strong id="circuit-wire">— <small>mm²</small></strong><span class="result-help" id="circuit-ampacity">Reference ampacity not available</span></article>
+              <article class="result-card"><span class="result-label">MAIN FUSE CANDIDATE</span><strong id="circuit-fuse">— <small>A</small></strong><span class="result-help">Coordination not checked</span></article>
+              <article class="result-card"><span class="result-label">MAIN VOLTAGE DROP</span><strong id="circuit-drop">— <small>%</small></strong><span class="result-help">Approximate at 20°C copper resistivity</span></article>
             </div>
+            <div class="panel-heading branch-results-heading"><div><span class="panel-step">04</span><h2>Branch recommendations</h2></div></div>
+            <div class="circuit-table-wrap"><div class="branch-result-head"><span>ELEMENT</span><span>LOAD</span><span>CURRENT</span><span>MCB</span><span>WIRE</span><span>DROP</span></div><div id="circuit-branch-results" class="branch-results"></div></div>
             <p class="circuit-warning" id="circuit-warning">Preliminary worksheet only. Verify cable derating, voltage drop, fault protection, starting current, and local code requirements before installation.</p>
           </div>
         </section>

@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 
 from appliance_data import APPLIANCE_CATALOG
 from tariff_data import DISTRIBUTION_COMPANIES, TARIFF_SOURCE, estimate_fixed_charge
-from wiring_data import CABLE_REFERENCE, CABLE_REFERENCE_URL, MCB_RATINGS_A
+from wiring_data import CABLE_REFERENCE, CABLE_REFERENCE_URL, FUSE_RATINGS_A, MCB_RATINGS_A
 
 app = FastAPI(title="India Electricity Estimator API", version="1.0.0")
 
@@ -35,12 +35,19 @@ class BillRequest(ApplianceRequest):
     days_per_month: int = Field(default=30, ge=1, le=31)
 
 
-class CircuitRequest(BaseModel):
-    load_w: float = Field(gt=0, le=100000)
+class CircuitElement(BaseModel):
+    appliance: str
+    variant: str
+    watts: float = Field(gt=0, le=100000)
+    quantity: int = Field(ge=1, le=1000)
+    route_length_m: float = Field(default=10, ge=1, le=500)
+
+
+class HouseWiringRequest(BaseModel):
+    elements: list[CircuitElement] = Field(min_length=1, max_length=40)
     voltage_v: float = Field(default=230, ge=200, le=250)
     power_factor: float = Field(default=0.9, ge=0.5, le=1)
-    route_length_m: float = Field(default=15, ge=1, le=500)
-    installation_method: Literal["conduit", "clipped_direct"]
+    main_route_length_m: float = Field(default=15, ge=1, le=500)
 
 
 def summarize_load(appliances: list[ApplianceInput], days_per_month: int = 30) -> dict:
@@ -114,42 +121,63 @@ def estimate_bill(request: BillRequest):
     }
 
 
-@app.post("/api/estimate/circuit")
-def estimate_circuit(request: CircuitRequest):
-    """Return a preliminary single-phase circuit sizing worksheet estimate."""
-    design_current = request.load_w / (request.voltage_v * request.power_factor)
-    breaker = next((rating for rating in MCB_RATINGS_A if rating >= design_current), None)
-    if breaker is None:
+def size_branch(load_w: float, route_length_m: float, voltage_v: float, power_factor: float) -> dict:
+    current = load_w / (voltage_v * power_factor)
+    mcb = next((rating for rating in MCB_RATINGS_A if rating >= current), None)
+    cable = next((row for row in CABLE_REFERENCE if mcb is not None and row["conduit"] >= mcb and row["size_mm2"] >= 1.5), None)
+    fuse = next((rating for rating in FUSE_RATINGS_A if rating >= current), None)
+    if cable is None:
         return {
-            "design_current_a": round(design_current, 2),
-            "mcb_rating_a": None,
+            "load_w": round(load_w, 1),
+            "design_current_a": round(current, 2),
+            "mcb_rating_a": mcb,
+            "fuse_rating_a": fuse,
             "cable_size_mm2": None,
-            "message": "Load is beyond this worksheet's reference range. A licensed electrician must split and design the circuits.",
+            "cable_reference_ampacity_a": None,
+            "estimated_voltage_drop_percent": None,
+            "estimated_voltage_drop_percent": None,
         }
 
-    cable_candidates = [
-        cable for cable in CABLE_REFERENCE
-        if cable[request.installation_method] >= breaker and cable["size_mm2"] >= 1.5
-    ]
-    if not cable_candidates:
-        return {
-            "design_current_a": round(design_current, 2),
-            "mcb_rating_a": breaker,
-            "cable_size_mm2": None,
-            "message": "No matching cable is available in the reference table. A licensed electrician must select the cable and protection.",
-        }
-
-    cable = cable_candidates[0]
-    resistance_ohm_km = cable["resistance_ohm_km"]
-    voltage_drop_v = 2 * request.route_length_m * design_current * resistance_ohm_km / 1000
+    resistance_ohm_km = 17.241 / cable["size_mm2"]
+    voltage_drop_v = 2 * route_length_m * current * resistance_ohm_km / 1000
     return {
-        "design_current_a": round(design_current, 2),
-        "mcb_rating_a": breaker,
+        "load_w": round(load_w, 1),
+        "design_current_a": round(current, 2),
+        "mcb_rating_a": mcb,
+        "fuse_rating_a": fuse,
         "cable_size_mm2": cable["size_mm2"],
-        "cable_reference_ampacity_a": cable[request.installation_method],
-        "estimated_voltage_drop_v_at_20c": round(voltage_drop_v, 2),
-        "estimated_voltage_drop_percent": round(voltage_drop_v / request.voltage_v * 100, 2),
-        "reference": "Polycab Optima+ LF FR copper wire published ratings; 40°C, two loaded conductors for single phase.",
+        "cable_reference_ampacity_a": cable["conduit"],
+        "estimated_voltage_drop_percent": round(voltage_drop_v / voltage_v * 100, 2),
+    }
+
+
+@app.post("/api/estimate/circuit")
+def estimate_circuit(request: HouseWiringRequest):
+    """Return per-element branch and whole-house preliminary single-phase sizing."""
+    branches = []
+    total_load_w = 0.0
+    for element in request.elements:
+        load_w = element.watts * element.quantity
+        total_load_w += load_w
+        result = size_branch(load_w, element.route_length_m, request.voltage_v, request.power_factor)
+        result.update({
+            "appliance": element.appliance,
+            "variant": element.variant,
+            "watts_each": element.watts,
+            "quantity": element.quantity,
+            "route_length_m": element.route_length_m,
+        })
+        result.pop("fuse_rating_a", None)
+        branches.append(result)
+
+    main = size_branch(total_load_w, request.main_route_length_m, request.voltage_v, request.power_factor)
+    return {
+        "branches": branches,
+        "total_connected_load_w": round(total_load_w, 1),
+        "total_connected_load_kw": round(total_load_w / 1000, 3),
+        "main_route_length_m": request.main_route_length_m,
+        "main": main,
+        "reference": "Approximate copper house-wire ampacity figures published by APAR for PVC-insulated wire in conduit near 40°C.",
         "reference_url": CABLE_REFERENCE_URL,
-        "message": "Preliminary worksheet only. A licensed electrician must verify cable derating, voltage drop, fault protection, starting current, and local code requirements before installation.",
+        "message": "Preliminary worksheet only. All entered loads are assumed to run together. A licensed electrician must verify cable derating, voltage drop, fault protection, breaker and fuse coordination, starting current, and local code requirements before installation.",
     }

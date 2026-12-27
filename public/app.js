@@ -8,6 +8,7 @@ let config = null;
 let currentView = 'dashboard';
 let applianceSequence = 0;
 const applianceRows = [];
+const circuitRows = [];
 
 function makeSelect(options, value) {
   const select = document.createElement('select');
@@ -119,6 +120,56 @@ function addApplianceRow(defaultName = 'Fan') {
   updateLoadPreview();
 }
 
+function addCircuitElementRow(defaultName = 'Light') {
+  const row = document.createElement('div');
+  row.className = 'circuit-row';
+  const applianceSelect = makeSelect(Object.keys(config.appliances), defaultName);
+  const typeSelect = makeSelect([]);
+  const wattsInput = makeInput('number', 9, { min: '1', max: '100000', step: '1' });
+  const quantityInput = makeInput('number', 1, { min: '1', max: '1000', step: '1' });
+  const lengthInput = makeInput('number', 10, { min: '1', max: '500', step: '1' });
+  const remove = document.createElement('button');
+  remove.className = 'remove-row';
+  remove.type = 'button';
+  remove.title = 'Remove element';
+  remove.setAttribute('aria-label', 'Remove element');
+  remove.textContent = '×';
+  row.append(
+    makeLabel('Element', applianceSelect), makeLabel('Type', typeSelect),
+    makeLabel('Watts each', wattsInput), makeLabel('Quantity', quantityInput),
+    makeLabel('Branch length (m)', lengthInput), remove,
+  );
+  $('#circuit-elements').append(row);
+
+  function updateVariants() {
+    const variants = config.appliances[applianceSelect.value];
+    typeSelect.replaceChildren();
+    for (const variant of Object.keys(variants)) {
+      const option = document.createElement('option');
+      option.value = variant;
+      option.textContent = variant;
+      typeSelect.append(option);
+    }
+    typeSelect.selectedIndex = 0;
+    updateWattage();
+  }
+  function updateWattage() {
+    const preset = config.appliances[applianceSelect.value][typeSelect.value];
+    wattsInput.value = preset === null ? '' : preset;
+    wattsInput.placeholder = preset === null ? 'Enter watts' : '';
+  }
+  applianceSelect.addEventListener('change', updateVariants);
+  typeSelect.addEventListener('change', updateWattage);
+  remove.addEventListener('click', () => {
+    if (circuitRows.length < 2) return;
+    const index = circuitRows.findIndex((entry) => entry.row === row);
+    if (index >= 0) circuitRows.splice(index, 1);
+    row.remove();
+  });
+  circuitRows.push({ row, applianceSelect, typeSelect, wattsInput, quantityInput, lengthInput });
+  updateVariants();
+}
+
 function getAppliances() {
   return applianceRows.map((entry) => ({
     appliance: entry.applianceSelect.value,
@@ -206,25 +257,56 @@ async function calculate() {
   setStatus('Calculating your estimate…');
   if (currentView === 'circuits') {
     const payload = {
-      load_w: Number($('#circuit-load-w').value),
+      elements: circuitRows.map((entry) => ({
+        appliance: entry.applianceSelect.value,
+        variant: entry.typeSelect.value,
+        watts: Number(entry.wattsInput.value || 0),
+        quantity: Number(entry.quantityInput.value || 1),
+        route_length_m: Number(entry.lengthInput.value || 10),
+      })),
       voltage_v: Number($('#circuit-voltage').value),
       power_factor: Number($('#circuit-pf').value),
-      route_length_m: Number($('#circuit-length').value),
-      installation_method: $('#circuit-method').value,
+      main_route_length_m: Number($('#circuit-main-length').value),
     };
+    if (payload.elements.some((element) => !element.watts || element.watts < 1 || element.route_length_m < 1)) {
+      setStatus('Enter a wattage and branch route length for every element.', true);
+      return;
+    }
     try {
       const response = await fetch('/api/estimate/circuit', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.detail || 'Could not size this circuit.');
-      $('#circuit-current').innerHTML = `${result.design_current_a.toFixed(2)} <small>A</small>`;
-      $('#circuit-mcb').innerHTML = result.mcb_rating_a === null ? '— <small>A</small>' : `${result.mcb_rating_a} <small>A</small>`;
-      $('#circuit-wire').innerHTML = result.cable_size_mm2 === null ? '— <small>mm²</small>' : `${result.cable_size_mm2} <small>mm²</small>`;
-      $('#circuit-ampacity').textContent = result.cable_reference_ampacity_a === undefined
-        ? 'No matching reference entry' : `Reference ampacity: ${result.cable_reference_ampacity_a} A`;
-      $('#circuit-drop').innerHTML = result.estimated_voltage_drop_percent === undefined
-        ? '— <small>%</small>' : `${result.estimated_voltage_drop_percent.toFixed(2)} <small>%</small>`;
+      const main = result.main;
+      $('#circuit-total-load').textContent = `Total connected load: ${result.total_connected_load_w.toLocaleString('en-IN')} W (${result.total_connected_load_kw.toFixed(2)} kW)`;
+      $('#circuit-current').innerHTML = `${main.design_current_a.toFixed(2)} <small>A</small>`;
+      $('#circuit-mcb').innerHTML = main.mcb_rating_a === null ? '— <small>A</small>' : `${main.mcb_rating_a} <small>A</small>`;
+      $('#circuit-wire').innerHTML = main.cable_size_mm2 === null ? 'Not covered <small></small>' : `${main.cable_size_mm2} <small>mm²</small>`;
+      $('#circuit-ampacity').textContent = main.cable_reference_ampacity_a === null
+        ? 'Outside reference table' : `Reference ampacity: ${main.cable_reference_ampacity_a} A`;
+      $('#circuit-fuse').innerHTML = main.fuse_rating_a === null ? '— <small>A</small>' : `${main.fuse_rating_a} <small>A</small>`;
+      $('#circuit-drop').innerHTML = main.estimated_voltage_drop_percent === null
+        ? '— <small>%</small>' : `${main.estimated_voltage_drop_percent.toFixed(2)} <small>%</small>`;
+      const branchContainer = $('#circuit-branch-results');
+      branchContainer.replaceChildren();
+      for (const branch of result.branches) {
+        const row = document.createElement('div');
+        row.className = 'branch-result-row';
+        const cells = [
+          `${branch.appliance} · ${branch.quantity} × ${branch.watts_each} W`,
+          `${branch.load_w} W`, `${branch.design_current_a} A`,
+          branch.mcb_rating_a === null ? '—' : `${branch.mcb_rating_a} A`,
+          branch.cable_size_mm2 === null ? 'Not covered' : `${branch.cable_size_mm2} mm²`,
+          branch.estimated_voltage_drop_percent === null ? '—' : `${branch.estimated_voltage_drop_percent}%`,
+        ];
+        for (const value of cells) {
+          const cell = document.createElement('span');
+          cell.textContent = value;
+          row.append(cell);
+        }
+        branchContainer.append(row);
+      }
       $('#circuit-warning').textContent = result.message;
       $('#circuit-results').classList.remove('hidden');
       setStatus('Circuit worksheet updated. Review the assumptions before using the result.');
@@ -289,6 +371,7 @@ async function initialize() {
     fillCompanyOptions();
     stateSelect.addEventListener('change', fillCompanyOptions);
     addApplianceRow();
+    addCircuitElementRow();
     document.querySelectorAll('[data-view]').forEach((button) => {
       button.addEventListener('click', (event) => {
         event.preventDefault();
@@ -297,6 +380,8 @@ async function initialize() {
     });
     $('#add-appliance').addEventListener('click', () => addApplianceRow());
     $('#add-appliance-mobile').addEventListener('click', () => addApplianceRow());
+    $('#add-circuit-element').addEventListener('click', () => addCircuitElementRow());
+    $('#add-circuit-element-mobile').addEventListener('click', () => addCircuitElementRow());
     $('#calculate-button').addEventListener('click', calculate);
     showView('dashboard');
   } catch (error) {
