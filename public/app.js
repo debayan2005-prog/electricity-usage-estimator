@@ -223,6 +223,9 @@ function setDiagramMode(mode) {
   diagramMode = mode;
   diagramWireStartId = null;
   document.querySelectorAll('.diagram-node').forEach((node) => node.classList.remove('diagram-wire-start'));
+  $('#diagram-place').classList.toggle('toolbar-active', mode === 'place');
+  $('#diagram-wire').classList.toggle('toolbar-active', mode === 'wire');
+  $('#diagram-select').classList.toggle('toolbar-active', mode === 'select');
   if (mode === 'place') setDiagramStatus('Click an open spot on the canvas to place the selected symbol.');
   else if (mode === 'wire') setDiagramStatus('Click the first symbol, then the second symbol to connect them.');
   else setDiagramStatus('Select and drag symbols to arrange them.');
@@ -342,10 +345,9 @@ function restoreDiagramSnapshot(snapshot) {
     diagramConnections.push({ from: edge.from, to: edge.to, line });
   }
   updateDiagramWires();
-  diagramWireStartId = null;
-  diagramMode = 'select';
   diagramDragging = null;
   restoringDiagramHistory = false;
+  setDiagramMode('select');
   updateDiagramHistoryButtons();
 }
 
@@ -397,8 +399,7 @@ function initializeDiagramEditor() {
     const point = diagramPoint(event);
     makeDiagramNode($('#diagram-symbol').value, point.x, point.y, $('#diagram-label').value.trim());
     saveDiagramHistory();
-    setDiagramMode('select');
-    setDiagramStatus('Symbol placed. Select a wire tool to connect symbols.');
+    setDiagramStatus('Symbol placed. Click again to place another; press Esc or choose another tool to stop.');
   });
   canvas.addEventListener('pointerdown', (event) => {
     const node = event.target.closest('.diagram-node');
@@ -468,7 +469,17 @@ function initializeDiagramEditor() {
     window.setTimeout(() => URL.revokeObjectURL(file), 1000);
   });
   document.addEventListener('keydown', (event) => {
-    if (currentView !== 'diagram' || !(event.ctrlKey || event.metaKey)) return;
+    if (currentView !== 'diagram') return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      setDiagramMode('select');
+      diagramSelectedId = null;
+      diagramDragging = null;
+      document.querySelectorAll('.diagram-node').forEach((node) => node.classList.remove('diagram-selected'));
+      setDiagramStatus('Placement or wire mode ended; selection cleared.');
+      return;
+    }
+    if (!(event.ctrlKey || event.metaKey)) return;
     if (event.target.closest('input, select, textarea')) return;
     if (event.key.toLowerCase() === 'z' && !event.shiftKey) {
       event.preventDefault();

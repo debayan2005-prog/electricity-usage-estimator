@@ -43,7 +43,7 @@ The cable ampacity figures refer to APAR's approximate copper house-wire chart f
 ### Draw a household wiring diagram
 
 1. Open **Wiring diagram** from the dashboard.
-2. Choose a symbol and label, select **Place symbol**, then click the canvas.
+2. Choose a symbol and label, select **Place symbol**, then click the canvas as many times as needed to place that symbol repeatedly. Press **Esc** or choose another tool to stop placing.
 3. Select **Connect wire** and click two symbols to connect them. Use **Select / move** to reposition symbols.
 4. Use **Undo** and **Redo** to step through drawing changes, then download the drawing as an SVG file.
 
