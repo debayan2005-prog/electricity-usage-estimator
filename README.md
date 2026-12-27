@@ -87,3 +87,4 @@ Wattwise is for planning and educational use. Appliance wattages and usage hours
 ## Author
 
 **Debayan Laha** · [Portfolio](https://portfolio-9lt9.vercel.app/) · [GitHub](https://github.com/debayan2005-prog) · [LinkedIn](https://www.linkedin.com/in/debayan-laha-0b05b2329/) · [X](https://x.com/LahaDebayan)
+© 2026 Debayan Laha. All rights reserved.
