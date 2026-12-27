@@ -62,6 +62,7 @@ class CircuitElement(BaseModel):
 
 
 class HouseWiringRequest(BaseModel):
+    run_name: str = Field(default="House wiring plan", min_length=1, max_length=80)
     elements: list[CircuitElement] = Field(min_length=1, max_length=40)
     voltage_v: float = Field(default=230, ge=200, le=250)
     power_factor: float = Field(default=0.9, ge=0.5, le=1)
@@ -270,6 +271,7 @@ def estimate_circuit(request: HouseWiringRequest):
         request.power_factor, request.ampacity_correction_factor,
     )
     return {
+        "run_name": request.run_name.strip() or "House wiring plan",
         "branches": branches,
         "total_connected_load_w": round(total_load_w, 1),
         "total_connected_load_kw": round(total_load_w / 1000, 3),
@@ -294,6 +296,7 @@ def export_wiring_pdf(request: HouseWiringRequest):
     styles = getSampleStyleSheet()
     story = [
         Paragraph("Wattwise | House Wiring Estimate", styles["Title"]),
+        Paragraph(f"Run name: {escape(request.run_name.strip()) or 'House wiring plan'}", styles["Heading2"]),
         Paragraph("Preliminary single-phase planning worksheet", styles["Normal"]),
         Spacer(1, 6 * mm),
         Paragraph(

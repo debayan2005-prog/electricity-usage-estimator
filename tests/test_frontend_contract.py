@@ -29,7 +29,12 @@ class FrontendContractTests(unittest.TestCase):
 
     def test_diagram_wire_and_mobile_layout_hooks_exist(self):
         self.assertIn('id="diagram-wire"', HTML)
+        self.assertIn('id="diagram-run-circuit"', HTML)
+        self.assertIn('id="diagram-run-name"', HTML)
         self.assertIn("diagram-wire-draft", JS)
+        self.assertIn("function runCircuitWorksheetFromDiagram()", JS)
+        self.assertIn("function circuitPayloadMatches(previous, current)", JS)
+        self.assertIn("Run the circuit worksheet before downloading", JS)
         self.assertIn("addEventListener('pointerdown'", JS)
         self.assertIn("@media(max-width:760px)", CSS)
         self.assertIn(".circuit-panel .circuit-row{min-width:0", CSS)

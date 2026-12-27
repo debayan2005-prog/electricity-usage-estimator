@@ -116,6 +116,16 @@ class CircuitTests(unittest.TestCase):
         self.assertEqual(branch["route_length_m"], 12)
         self.assertNotIn("fuse_rating_a", result["main"])
 
+    def test_run_name_is_kept_with_circuit_estimate(self):
+        request = HouseWiringRequest(
+            run_name="Ground floor lights",
+            elements=[CircuitElement(
+                room="Hall", circuit_name="Lights", appliance="Light", variant="LED",
+                watts=12, quantity=4, route_length_m=9,
+            )],
+        )
+        self.assertEqual(estimate_circuit(request)["run_name"], "Ground floor lights")
+
     def test_longer_route_increases_voltage_drop_estimate(self):
         short = size_branch(500, 5, 230, 0.9)
         long = size_branch(500, 20, 230, 0.9)

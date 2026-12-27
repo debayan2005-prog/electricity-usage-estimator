@@ -589,6 +589,7 @@ function initializeDiagramEditor() {
     setDiagramStatus('SVG diagram downloaded.');
   });
   $('#diagram-save').addEventListener('click', persistDiagram);
+  $('#diagram-run-circuit').addEventListener('click', runCircuitWorksheetFromDiagram);
   $('#design-report').addEventListener('click', downloadDesignReport);
   $('#diagram-label').value = nextDiagramLabel($('#diagram-symbol').value);
   document.addEventListener('keydown', (event) => {
@@ -633,22 +634,51 @@ function initializeDiagramEditor() {
   }
 }
 
-function downloadDesignReport() {
-  const svg = new XMLSerializer().serializeToString($('#diagram-canvas'));
+async function runCircuitWorksheetFromDiagram() {
+  const payload = getCircuitPayload();
+  if (!validCircuitPayload(payload)) {
+    setDiagramStatus('Check the room, circuit, wattage and route fields, plus voltage, power factor and correction factor.', true);
+    return;
+  }
+  const button = $('#diagram-run-circuit');
+  const returnView = currentView;
+  button.disabled = true;
+  button.textContent = 'Running worksheet…';
+  currentView = 'circuits';
+  const succeeded = await calculate();
+  currentView = returnView;
+  button.disabled = false;
+  button.textContent = '▶ Run circuit worksheet';
   const currentPayload = getCircuitPayload();
-  const estimateIsCurrent = lastCircuitPayload && JSON.stringify(lastCircuitPayload) === JSON.stringify(currentPayload);
-  const estimate = estimateIsCurrent ? lastCircuitEstimate : null;
-  const branchRows = estimate?.branches?.map((branch) => `<tr><td>${escapeHtml(branch.room)} — ${escapeHtml(branch.circuit_name)}<br><small>${escapeHtml(branch.elements_summary)}</small></td><td>${branch.load_w} W</td><td>${branch.design_current_a} A</td><td>${branch.mcb_rating_a == null ? 'Not covered' : branch.mcb_rating_a + ' A'}</td><td>${branch.cable_size_mm2 == null ? 'Not covered' : branch.cable_size_mm2 + ' mm²'}</td><td>${branch.estimated_voltage_drop_percent == null ? '—' : branch.estimated_voltage_drop_percent + '%'}</td></tr>`).join('') || '<tr><td colspan="6">Run the circuit worksheet to add sizing results.</td></tr>';
+  if (succeeded && circuitPayloadMatches(lastCircuitPayload, currentPayload)) {
+    setDiagramStatus(`Worksheet complete for “${payload.run_name}”. You can now download the named design report.`);
+  } else {
+    setDiagramStatus($('#status-message').textContent || 'The worksheet could not be calculated. Check the circuit inputs and retry.', true);
+  }
+}
+
+function downloadDesignReport() {
+  const currentPayload = getCircuitPayload();
+  const estimateIsCurrent = circuitPayloadMatches(lastCircuitPayload, currentPayload);
+  if (!estimateIsCurrent) {
+    setDiagramStatus('Run the circuit worksheet before downloading. Run it again after changing any circuit inputs.', true);
+    return;
+  }
+  const estimate = lastCircuitEstimate;
+  const runName = currentPayload.run_name;
+  const safeFileName = runName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'house-wiring-plan';
+  const svg = new XMLSerializer().serializeToString($('#diagram-canvas'));
+  const branchRows = estimate.branches.map((branch) => `<tr><td>${escapeHtml(branch.room)} — ${escapeHtml(branch.circuit_name)}<br><small>${escapeHtml(branch.elements_summary)}</small></td><td>${branch.load_w} W</td><td>${branch.design_current_a} A</td><td>${branch.mcb_rating_a == null ? 'Not covered' : branch.mcb_rating_a + ' A'}</td><td>${branch.cable_size_mm2 == null ? 'Not covered' : branch.cable_size_mm2 + ' mm²'}</td><td>${branch.estimated_voltage_drop_percent == null ? '—' : branch.estimated_voltage_drop_percent + '%'}</td></tr>`).join('');
   const main = estimate?.main;
-  const mainText = main ? `Main: ${main.design_current_a} A · MCB candidate ${main.mcb_rating_a ?? 'not covered'} A · wire reference ${main.cable_size_mm2 ?? 'not covered'} mm² · upstream fuse not assessed` : 'Main supply sizing: run the Circuit worksheet to calculate.';
-  const report = `<!doctype html><html><head><meta charset="utf-8"><title>Wattwise household design report</title><style>body{font:14px Arial,sans-serif;color:#18283d;margin:28px}h1{font-size:24px}p{line-height:1.5}.summary{padding:12px;background:#f3f6fb;border-radius:8px}table{border-collapse:collapse;width:100%;margin:18px 0}th,td{border:1px solid #d9e0e9;padding:8px;text-align:left;font-size:11px}th{background:#eef3fc}svg{width:100%;height:auto;border:1px solid #d9e0e9}.warning{font-size:11px;color:#735c26}.print-button{padding:10px 14px;background:#3569e8;color:#fff;border:0;border-radius:6px;font-weight:700;cursor:pointer}@media print{body{margin:12mm}.print-button{display:none}}</style></head><body><button class="print-button" onclick="window.print()">Print / Save as PDF</button><h1>Wattwise | Household wiring plan</h1><p>Conceptual household plan and preliminary sizing summary.</p><div class="summary"><b>Whole-house sizing</b><br>${escapeHtml(mainText)}<br>Total connected load: ${estimate ? estimate.total_connected_load_w + ' W (' + estimate.total_connected_load_kw + ' kW)' : 'not calculated'}</div><h2>Branch circuit recommendations</h2><table><thead><tr><th>Room / circuit</th><th>Load</th><th>Current</th><th>MCB candidate</th><th>Wire reference</th><th>Voltage drop</th></tr></thead><tbody>${branchRows}</tbody></table><h2>Wiring diagram</h2>${svg}<p class="warning">Planning estimate only. This is not an installation specification. A qualified electrician must verify conductor selection, derating, fault protection, earthing, coordination and applicable local requirements.</p></body></html>`;
+  const mainText = `Main: ${main.design_current_a} A · MCB candidate ${main.mcb_rating_a ?? 'not covered'} A · wire reference ${main.cable_size_mm2 ?? 'not covered'} mm² · upstream fuse not assessed`;
+  const report = `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(runName)} | Wattwise design report</title><style>body{font:14px Arial,sans-serif;color:#18283d;margin:28px}h1{font-size:24px}p{line-height:1.5}.summary{padding:12px;background:#f3f6fb;border-radius:8px}table{border-collapse:collapse;width:100%;margin:18px 0}th,td{border:1px solid #d9e0e9;padding:8px;text-align:left;font-size:11px}th{background:#eef3fc}svg{width:100%;height:auto;border:1px solid #d9e0e9}.warning{font-size:11px;color:#735c26}.print-button{padding:10px 14px;background:#3569e8;color:#fff;border:0;border-radius:6px;font-weight:700;cursor:pointer}@media print{body{margin:12mm}.print-button{display:none}}</style></head><body><button class="print-button" onclick="window.print()">Print / Save as PDF</button><h1>Wattwise | ${escapeHtml(runName)}</h1><p>Conceptual household plan and preliminary sizing summary.</p><div class="summary"><b>Whole-house sizing</b><br>${escapeHtml(mainText)}<br>Total connected load: ${estimate.total_connected_load_w} W (${estimate.total_connected_load_kw} kW)</div><h2>Branch circuit recommendations</h2><table><thead><tr><th>Room / circuit</th><th>Load</th><th>Current</th><th>MCB candidate</th><th>Wire reference</th><th>Voltage drop</th></tr></thead><tbody>${branchRows}</tbody></table><h2>Wiring diagram</h2>${svg}<p class="warning">Planning estimate only. This is not an installation specification. A qualified electrician must verify conductor selection, derating, fault protection, earthing, coordination and applicable local requirements.</p></body></html>`;
   const file = URL.createObjectURL(new Blob([report], { type: 'text/html;charset=utf-8' }));
   const anchor = document.createElement('a');
   anchor.href = file;
-  anchor.download = 'wattwise-household-design-report.html';
+  anchor.download = `wattwise-${safeFileName}-design-report.html`;
   anchor.click();
   window.setTimeout(() => URL.revokeObjectURL(file), 1000);
-  setDiagramStatus('Design report downloaded. Open it and choose Print / Save as PDF.');
+  setDiagramStatus(`“${runName}” report downloaded. Open it and choose Print / Save as PDF.`);
 }
 
 function escapeHtml(value) {
@@ -724,6 +754,7 @@ function getCircuitPayload() {
     power_factor: Number($('#circuit-pf').value),
     main_route_length_m: Number($('#circuit-main-length').value),
     ampacity_correction_factor: Number($('#circuit-derating').value),
+    run_name: ($('#diagram-run-name')?.value.trim() || 'House wiring plan'),
   };
 }
 
@@ -736,13 +767,20 @@ function validCircuitPayload(payload) {
     && payload.ampacity_correction_factor > 0 && payload.ampacity_correction_factor <= 1;
 }
 
+function circuitPayloadMatches(previous, current) {
+  if (!previous || !current) return false;
+  const { run_name: previousRunName, ...previousInputs } = previous;
+  const { run_name: currentRunName, ...currentInputs } = current;
+  return JSON.stringify(previousInputs) === JSON.stringify(currentInputs);
+}
+
 async function calculate() {
   setStatus('Calculating your estimate…');
   if (currentView === 'circuits') {
     const payload = getCircuitPayload();
     if (!validCircuitPayload(payload)) {
       setStatus('Check every room, circuit, wattage and route, plus voltage (200–250 V), power factor (0.5–1), and correction factor (>0–1).', true);
-      return;
+      return false;
     }
     try {
       const response = await fetch('/api/estimate/circuit', {
@@ -784,10 +822,11 @@ async function calculate() {
       $('#circuit-warning').textContent = result.message;
       $('#circuit-results').classList.remove('hidden');
       setStatus('Circuit worksheet updated. Review the assumptions before using the result.');
+      return true;
     } catch (error) {
       setStatus(error.message || 'The circuit estimate could not be calculated.', true);
+      return false;
     }
-    return;
   }
   const appliances = getAppliances();
   const endpoint = currentView === 'bill' ? '/api/estimate/bill' : '/api/estimate/load';
