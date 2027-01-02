@@ -1,3 +1,6 @@
+const copyrightYear = document.getElementById("copyright-year");
+if (copyrightYear) copyrightYear.textContent = new Date().getFullYear();
+
 const $ = (selector) => document.querySelector(selector);
 const catalogPromise = fetch('/api/config').then(async (response) => {
   if (!response.ok) throw new Error('Could not load appliance and tariff options.');
